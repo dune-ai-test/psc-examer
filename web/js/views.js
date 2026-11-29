@@ -34,7 +34,8 @@
     mainTopic: '',
     subTopic: '',
     language: 'both',
-    targetSetId: ''
+    targetSetId: '',
+    targetDeckKey: ''
   };
 
   var views = A.views = {};
@@ -287,7 +288,7 @@
       '</div>' +
       '<div class="deck-topic-grid">' + deck.topics.map(deckTopicCardHTML).join('') + '</div>' +
       '<p class="deck-footnote">' + icon('info') +
-        ' Deck cards use the correct option and explanation from each question. Scanned question-and-answer cards are shared by the administrator. Your place in a round stays on this device; learned cards sync with your account.' +
+        ' Deck cards use the correct option from each question, or the answer saved with a scanned card. Scanned question-and-answer cards are shared by the administrator. Your place in a round stays on this device; learned cards sync with your account.' +
       '</p>';
   };
 
@@ -460,8 +461,7 @@
                 '<span class="chip ' + (revealed ? 'chip--success' : 'chip--plain') + '">' + (revealed ? 'Revealed' : 'Hidden') + '</span>' +
               '</div>' +
               (revealed
-                ? '<p class="deck-answer-text' + langClass + '"' + langAttr + '>' + A.text(card.answer) + '</p>' +
-                  (card.explanation ? '<div class="deck-why"><strong>Why</strong><span' + langAttr + '>' + A.text(card.explanation) + '</span></div>' : '')
+                ? '<p class="deck-answer-text' + langClass + '"' + langAttr + '>' + A.text(card.answer) + '</p>'
                 : '<div class="deck-answer-skeleton"><span></span><span></span></div>' +
                   '<p class="deck-answer-hint">Tap the card to check yourself before sorting it.</p>') +
             '</div>' +
@@ -1188,6 +1188,36 @@
     return set || null;
   }
 
+  function scanTargetDeck() {
+    if (!scan.targetDeckKey) return null;
+    var target = A.deck && A.deck.target ? A.deck.target(scan.targetDeckKey) : null;
+    if (!target) scan.targetDeckKey = '';
+    return target || null;
+  }
+
+  function scanDeckTargetField(selectId) {
+    var targets = A.deck && A.deck.targets ? A.deck.targets() : [];
+    if (!targets.length) return '';
+    var target = scanTargetDeck();
+    var options = targets.map(function (item) {
+      return '<option value="' + e(item.key) + '"' + (target && target.key === item.key ? ' selected' : '') + '>' +
+        e(item.mainTopic) + ' · ' + e(item.subTopic) + ' · ' + A.plural(item.count, 'card') +
+      '</option>';
+    }).join('');
+
+    return '<div class="field">' +
+      '<label class="field-label" for="' + e(selectId) + '">Save into</label>' +
+      '<select class="select" id="' + e(selectId) + '" data-scan-field="targetDeckKey"' +
+        (scan.busy || scan.deckSaved ? ' disabled' : '') + '>' +
+        '<option value="">Create a new deck</option>' +
+        '<optgroup label="Continue an existing deck">' + options + '</optgroup>' +
+      '</select>' +
+      '<span class="field-hint">' + (target
+        ? 'The extracted cards will be appended to <b>' + e(target.subTopic) + '</b> under ' + e(target.mainTopic) + '. That deck’s topic stays unchanged.'
+        : 'Keep this on “Create a new deck”, or choose an existing deck subtopic to continue it.') + '</span>' +
+    '</div>';
+  }
+
   function scanTargetField(selectId) {
     if (!A.state.sets.length) return '';
     var target = scanTargetSet();
@@ -1226,6 +1256,7 @@
         scan.mainTopic = '';
         scan.subTopic = '';
         scan.targetSetId = '';
+        scan.targetDeckKey = '';
       }
     }
     var deckMode = scan.mode === 'deck';
@@ -1235,7 +1266,8 @@
     var images = scan.images;
     var busy = scan.busy || scan.adding > 0;
     var result = scan.result;
-    var target = deckMode ? null : scanTargetSet();
+    var target = deckMode ? scanTargetDeck() : scanTargetSet();
+    var deckTargets = deckMode && A.deck && A.deck.targets ? A.deck.targets() : [];
     var titleValue = scan.title || (result ? result.title : '');
     var subjectValue = scan.subject || (result ? result.subject : 'General Knowledge');
     var mainTopicValue = scan.mainTopic || (result ? result.mainTopic : '') ||
@@ -1320,7 +1352,7 @@
 
     return pageHead('Scan & import', deckMode ? 'Turn a paper into deck cards' : 'Turn a paper into a question set',
       deckMode
-        ? 'Photograph a Q&A sheet or a paper with marked answers. ' + e(provider.label) + ' extracts one question and one answer per card; review them, then save to the shared deck library.'
+        ? 'Photograph a Q&A sheet or a paper with marked answers. ' + e(provider.label) + ' extracts one question and one answer per card; review them, then save to the shared deck library or continue an existing deck.'
         : 'Photograph a previous PSC paper. ' + e(provider.label) + ' extracts the questions; review them, then save as a new set or continue an existing topic.',
       '<a class="btn btn-ghost" href="#/library">' + icon('book') + ' Library</a>') +
 
@@ -1333,6 +1365,7 @@
             drop +
             previews +
             '<div class="scan-form">' +
+              (deckMode && deckTargets.length ? '<div style="margin-bottom:14px">' + scanDeckTargetField('scanDeckTarget') + '</div>' : '') +
               (!deckMode && A.state.sets.length ? '<div style="margin-bottom:14px">' + scanTargetField('scanTarget') + '</div>' : '') +
               (target
                 ? ''
@@ -1382,7 +1415,7 @@
             '<h3>' + icon('spark') + ' ' + e(provider.label) + ' scanning</h3>' +
             keyState +
             '<p>' + (deckMode
-              ? 'Cards come back as a draft. Nothing is saved until you press <b>Save to decks</b>.'
+              ? 'Cards come back as a draft. Nothing is saved until you press <b>Save to decks</b>; choose an existing deck subtopic to continue it instead of creating a new deck.'
               : 'Questions come back as a draft. Nothing is saved until you press <b>Save to library</b> or append them to an existing set.') + '</p>' +
             (provider.id === 'gemini'
               ? '<a class="link" style="display:inline-block;margin-top:10px;font-size:10.5px" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Get a free API key ↗</a>'
@@ -1393,8 +1426,8 @@
             '<ol class="scan-steps">' +
               (deckMode
                 ? '<li><span class="step-num">1</span><p><strong>Add pages.</strong> Photograph the questions and answers. A marked MCQ paper works too.</p></li>' +
-                  '<li><span class="step-num">2</span><p><strong>Extract.</strong> One question and one answer per card, with an optional explanation.</p></li>' +
-                  '<li><span class="step-num">3</span><p><strong>Review & save.</strong> Send the cards to the shared deck library. Your question sets stay unchanged.</p></li>'
+                  '<li><span class="step-num">2</span><p><strong>Extract.</strong> One question and one answer per card. No options or explanations.</p></li>' +
+                  '<li><span class="step-num">3</span><p><strong>Review & save.</strong> Send the cards to a new deck or continue an existing deck subtopic. Your question sets stay unchanged.</p></li>'
                 : '<li><span class="step-num">1</span><p><strong>Add pages.</strong> Photograph the questions — answers are optional; the model can solve them.</p></li>' +
                   '<li><span class="step-num">2</span><p><strong>Extract.</strong> Bilingual questions, options and explanations are pulled into a draft set.</p></li>' +
                   '<li><span class="step-num">3</span><p><strong>Review & save.</strong> Keep a new set, or append the questions to an existing topic so its library continues to grow.</p></li>') +
@@ -1415,9 +1448,11 @@
   function deckScanResultHTML(result) {
     var cards = Array.isArray(result.cards) ? result.cards : [];
     var bilingual = cards.filter(function (card) { return !!card.ml; }).length;
-    var mainTopic = scan.mainTopic || result.mainTopic ||
-      A.normalizeMainTopic('', result.title, result.subject);
-    var subTopic = scan.subTopic || result.subTopic || result.title || 'General';
+    var target = scanTargetDeck();
+    var deckTargets = A.deck && A.deck.targets ? A.deck.targets() : [];
+    var mainTopic = target ? target.mainTopic : (scan.mainTopic || result.mainTopic ||
+      A.normalizeMainTopic('', result.title, result.subject));
+    var subTopic = target ? target.subTopic : (scan.subTopic || result.subTopic || result.title || 'General');
     var preview = cards.slice(0, 3).map(function (card, index) {
       var lang = A.state.profile.language === 'ml' && card.ml ? 'ml' : 'en';
       var view = lang === 'ml' ? card.ml : card.en;
@@ -1432,38 +1467,59 @@
       '</div>';
     }).join('');
 
+    var intro;
+    if (scan.deckSaved) {
+      intro = target
+        ? 'These cards were added to <b>' + e(target.subTopic) + '</b> under ' + e(target.mainTopic) + '. Your question sets were not changed.'
+        : 'These cards are in the shared deck library. Your question sets were not changed.';
+    } else {
+      intro = target
+        ? 'Nothing is saved yet. These cards will be appended to <b>' + e(target.subTopic) + '</b> under ' + e(target.mainTopic) + '.'
+        : 'Nothing is saved yet. Check the cards, then save them to the shared deck library.';
+    }
+
     return '<section class="card scan-status scan-result">' +
       '<div class="scan-status-head">' +
         '<span class="empty-icon" style="width:36px;height:36px;border-radius:11px;margin:0">' + icon('check') + '</span>' +
-        '<div><h3>Deck draft ready</h3><p>' +
-          (scan.deckSaved
-            ? 'These cards are in the shared deck library. Your question sets were not changed.'
-            : 'Nothing is saved yet. Check the cards, then save them to the shared deck library.') +
-        '</p></div>' +
+        '<div><h3>Deck draft ready</h3><p>' + intro + '</p></div>' +
       '</div>' +
       '<div class="scan-result-count"><strong>' + cards.length + '</strong><span>cards extracted' +
         (bilingual ? ' · ' + bilingual + ' bilingual' : '') + '</span></div>' +
       '<div class="tag-row" style="margin-top:8px">' +
         '<span class="chip chip--indigo">' + e(mainTopic) + '</span>' +
         '<span class="chip">' + e(subTopic) + '</span>' +
-        '<span class="chip">' + e(result.subject || 'General Knowledge') + '</span>' +
+        '<span class="chip">' + e(target
+          ? (target.title && target.title !== target.subTopic ? target.title : 'Existing deck')
+          : (result.subject || 'General Knowledge')) + '</span>' +
+        (target ? '<span class="chip">→ Continue deck</span>' : '') +
         (scan.deckSaved
           ? '<span class="chip chip--success">' + icon('check') + ' Saved</span>'
           : '<span class="chip">Draft</span>') +
       '</div>' +
+      (deckTargets.length
+        ? '<div style="margin-top:14px">' + scanDeckTargetField('scanResultDeckTarget') + '</div>'
+        : '') +
       '<div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">' + preview + '</div>' +
       (cards.length > 3
-        ? '<p class="field-hint" style="margin-top:8px">+ ' + (cards.length - 3) + ' more cards will be saved.</p>'
+        ? '<p class="field-hint" style="margin-top:8px">+ ' + (cards.length - 3) +
+          (target ? ' more cards will be added.' : ' more cards will be saved.') + '</p>'
         : '') +
       '<div class="scan-result-actions">' +
         '<button type="button" class="btn btn-primary" data-action="scan-save-deck"' +
           (scan.savingDeck || scan.deckSaved ? ' disabled' : '') + '>' +
           icon(scan.deckSaved ? 'check-circle' : 'layers') + ' ' +
-          (scan.savingDeck ? 'Saving to decks…' : scan.deckSaved ? 'Saved to decks' : 'Save to decks') +
+          (scan.savingDeck
+            ? (target ? 'Adding to deck…' : 'Saving to decks…')
+            : scan.deckSaved
+              ? 'Saved to decks'
+              : (target ? 'Add to this deck' : 'Save to decks')) +
         '</button>' +
         '<button type="button" class="btn btn-subtle" data-action="scan-discard">' + icon('trash') + ' Discard</button>' +
       '</div>' +
-      '<p class="field-hint" style="margin-top:8px">Saving writes these cards to the separate deck database. ' +
+      '<p class="field-hint" style="margin-top:8px">' +
+        (target
+          ? 'Saving appends these cards to the selected deck subtopic in the separate deck database. '
+          : 'Saving writes these cards to the separate deck database. ') +
         'The library, its sets and their questions stay unchanged.</p>' +
     '</section>';
   }
@@ -1579,6 +1635,11 @@
       A.refresh();
       return;
     }
+    if (name === 'targetDeckKey') {
+      scan.targetDeckKey = value && A.deck && A.deck.target(value) ? String(value) : '';
+      A.refresh();
+      return;
+    }
     if (name === 'title' || name === 'subject' || name === 'language' || name === 'mainTopic' || name === 'subTopic') scan[name] = value;
   };
 
@@ -1655,7 +1716,7 @@
     if (scan.busy || scan.adding > 0) return;
     var deckMode = scan.mode === 'deck';
     var settings = A.state.settings;
-    var target = deckMode ? null : scanTargetSet();
+    var target = deckMode ? scanTargetDeck() : scanTargetSet();
     var provider = A.gemini.provider(settings);
     if (!demo && provider.id === 'pages' && !A.gemini.proxy().checked) {
       await A.gemini.refreshProxy();
@@ -1711,8 +1772,8 @@
             var answerMl = ml ? (ml.options[q.answer] || '') : '';
             return {
               id: A.uid('card'),
-              en: { question: en.stem, answer: answerEn, explanation: en.explanation || '' },
-              ml: q.ml ? { question: ml.stem, answer: answerMl, explanation: ml.explanation || '' } : null
+              en: { question: en.stem, answer: answerEn },
+              ml: q.ml ? { question: ml.stem, answer: answerMl } : null
             };
           }).filter(function (card) {
             return !!(card.en.question && card.en.answer);
@@ -1739,8 +1800,8 @@
           openaiModel: settings.openaiModel,
           mode: deckMode ? 'deck' : 'set',
           language: scan.language || 'both',
-          titleHint: target ? target.title : scan.title,
-          subject: target ? target.subject : scan.subject,
+          titleHint: target ? (target.title || target.subTopic) : scan.title,
+          subject: target ? '' : scan.subject,
           images: scan.images,
           onStage: stage
         });
@@ -1769,7 +1830,9 @@
           ? (count === 1 ? ' card extracted' : ' cards extracted')
           : (count === 1 ? ' question extracted' : ' questions extracted')),
         message: deckMode
-          ? 'Review the cards, then save them to the shared deck library.'
+          ? target
+            ? 'Review the cards, then add them to ' + (target.subTopic || target.title) + '.'
+            : 'Review the cards, then save them to the shared deck library or continue an existing deck.'
           : target
             ? 'Review the draft, then add it to ' + target.title + '.'
             : 'Review the draft, then save it to your library.',
@@ -1794,10 +1857,11 @@
       return;
     }
 
+    var target = scanTargetDeck();
     scan.savingDeck = true;
     views.updateScanRunner();
 
-    A.deck.saveScan(scan.result).then(function (data) {
+    A.deck.saveScan(scan.result, target).then(function (data) {
       scan.savingDeck = false;
       scan.deckSaved = true;
       views.updateScanRunner();
@@ -1805,9 +1869,11 @@
         ? scan.result.cards.length
         : (scan.result.questions ? scan.result.questions.length : 0);
       A.toast({
-        title: 'Saved to decks',
+        title: target ? 'Added to ' + (target.subTopic || target.title) : 'Saved to decks',
         message: (Number(data && data.saved) || savedCount) +
-          ' cards added to the scanned deck library.',
+          (target
+            ? ' cards added to ' + (target.subTopic || target.title) + '.'
+            : ' cards added to the scanned deck library.'),
         kind: 'success'
       });
     }).catch(function (err) {
@@ -1878,6 +1944,7 @@
     scan.subTopic = '';
     scan.language = 'both';
     scan.targetSetId = '';
+    scan.targetDeckKey = '';
 
     A.toast({
       title: appendedTo ? 'Added to ' + appendedTo : 'Saved to your library',
@@ -1903,6 +1970,7 @@
     scan.subTopic = '';
     scan.language = 'both';
     scan.targetSetId = '';
+    scan.targetDeckKey = '';
     A.refresh();
   };
 
@@ -1912,6 +1980,7 @@
       return;
     }
     if (route !== 'scan') return;
+    if (A.deck && typeof A.deck.loadRemote === 'function') A.deck.loadRemote();
     var zone = document.getElementById('scanDrop');
     if (!zone) return;
 

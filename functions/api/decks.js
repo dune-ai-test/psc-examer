@@ -23,7 +23,6 @@ const MAX_CARDS_PER_SAVE = 500;
 const MAX_CARDS_READ = 20000;
 const MAX_STEM = 4000;
 const MAX_ANSWER = 2000;
-const MAX_EXPLANATION = 2000;
 
 export function onRequest(context) {
   if (context.request.method === 'GET') {
@@ -57,7 +56,7 @@ async function handleList(context) {
     const result = await neonQuery(
       config,
       'SELECT deck_id, card_id, main_topic, sub_topic, language, stem, answer, ' +
-        'explanation, updated_ms, payload FROM padanam_deck_cards ' +
+        'updated_ms, payload FROM padanam_deck_cards ' +
         'ORDER BY updated_ms DESC LIMIT $1',
       [MAX_CARDS_READ]
     );
@@ -98,10 +97,8 @@ function toCard(row) {
     language: row.language === 'ml' ? 'ml' : 'en',
     stem: stem || stemMl,
     answer: answer || answerMl,
-    explanation: cleanText(row.explanation, MAX_EXPLANATION),
     stemMl: stemMl,
     answerMl: answerMl,
-    explanationMl: cleanText(payload.explanationMl, MAX_EXPLANATION),
     updatedAt: isoFromMs(row.updated_ms)
   };
 }
@@ -146,15 +143,14 @@ async function handleSave(context) {
     await neonQuery(
       config,
       'INSERT INTO padanam_deck_cards ' +
-        '(deck_id, card_id, main_topic, sub_topic, language, stem, answer, explanation, updated_ms, payload) ' +
+        '(deck_id, card_id, main_topic, sub_topic, language, stem, answer, updated_ms, payload) ' +
         'SELECT $1, item->>\'cardId\', item->>\'mainTopic\', item->>\'subTopic\', item->>\'language\', ' +
-        'item->>\'stem\', item->>\'answer\', item->>\'explanation\', (item->>\'updatedMs\')::bigint, item->\'payload\' ' +
+        'item->>\'stem\', item->>\'answer\', (item->>\'updatedMs\')::bigint, item->\'payload\' ' +
         'FROM jsonb_array_elements($2::jsonb) AS item ' +
         'ON CONFLICT (deck_id, card_id) DO UPDATE SET ' +
         'main_topic = EXCLUDED.main_topic, sub_topic = EXCLUDED.sub_topic, ' +
         'language = EXCLUDED.language, stem = EXCLUDED.stem, answer = EXCLUDED.answer, ' +
-        'explanation = EXCLUDED.explanation, updated_ms = EXCLUDED.updated_ms, ' +
-        'payload = EXCLUDED.payload ' +
+        'updated_ms = EXCLUDED.updated_ms, payload = EXCLUDED.payload ' +
         'WHERE EXCLUDED.updated_ms >= padanam_deck_cards.updated_ms',
       [deck.deckId, JSON.stringify(deck.items)]
     );
@@ -217,9 +213,6 @@ function validateDeck(body) {
     }
     used[unique] = true;
 
-    const explanation = cleanText(question.explanation || question.explanationEn, MAX_EXPLANATION);
-    const explanationMl = cleanText(question.explanationMl, MAX_EXPLANATION);
-
     items.push({
       cardId: unique,
       mainTopic: cleanText(question.mainTopic, 80) || mainTopic,
@@ -227,13 +220,11 @@ function validateDeck(body) {
       language: language,
       stem: stem || stemMl,
       answer: answer || answerMl,
-      explanation: explanation,
       updatedMs: now,
       payload: {
         deckTitle: title,
         stemMl: stemMl,
         answerMl: answerMl,
-        explanationMl: explanationMl,
         source: 'scan'
       }
     });

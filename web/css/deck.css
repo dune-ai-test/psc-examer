@@ -733,22 +733,6 @@ body.is-deck .view {
   overflow-wrap: anywhere;
 }
 .deck-answer-text.ml { font-family: var(--font-ml); letter-spacing: 0; }
-.deck-why {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 7px;
-  border-top: 1px dashed rgba(11, 107, 82, .22);
-}
-.deck-why strong {
-  color: var(--success-ink);
-  font-family: var(--font-mono);
-  font-size: 7.5px;
-  font-weight: 500;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-}
-.deck-why span { color: var(--ink-soft); font-size: 11px; line-height: 1.55; }
 .deck-answer-hint { color: var(--muted); font-size: 10.5px; line-height: 1.5; }
 .deck-answer-skeleton { display: flex; flex-direction: column; gap: 6px; }
 .deck-answer-skeleton span {
@@ -1056,7 +1040,6 @@ html[data-theme="dark"] .deck-back-card,
 html[data-theme="dark"] .deck-topic-card,
 html[data-theme="dark"] .deck-subtopic-card,
 html[data-theme="dark"] .deck-complete { background: var(--surface); }
-html[data-theme="dark"] .deck-why { border-top-color: rgba(61, 214, 176, .24); }
 html[data-theme="dark"] .deck-action { background: var(--surface); }
 html[data-theme="dark"] .deck-action--again { background: #2B2118; border-color: #47331F; color: var(--orange); }
 html[data-theme="dark"] .deck-action--again:hover { background: #352718; }

@@ -9,6 +9,7 @@ import com.padanam.psc.data.model.DeckResult
 import com.padanam.psc.data.model.DeckSession
 import com.padanam.psc.data.model.DeckStatus
 import com.padanam.psc.data.model.Decks
+import com.padanam.psc.data.model.ScanDeckDestination
 import com.padanam.psc.data.prefs.DeckCardStore
 import com.padanam.psc.data.prefs.DeckSessionStore
 import kotlinx.coroutines.flow.first
@@ -32,6 +33,10 @@ class DeckRepository(
 
     private suspend fun progressOnce(): Map<String, DeckProgressEntity> =
         dao.deckProgressOnce().associateBy { it.cardKey }
+
+    /** Existing subtopics that the deck review can append a new scan to. */
+    suspend fun scanDestinations(): List<ScanDeckDestination> =
+        Decks.scanDestinations(cardsOnce())
 
     suspend fun startRound(
         mainTopic: String,

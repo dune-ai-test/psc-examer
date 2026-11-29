@@ -7,6 +7,7 @@ import com.padanam.psc.AppContainer
 import com.padanam.psc.data.auth.AuthSession
 import com.padanam.psc.data.model.AiDeckScanResult
 import com.padanam.psc.data.model.AiScanResult
+import com.padanam.psc.data.model.ScanDeckDestination
 import com.padanam.psc.data.model.ScanDestination
 import com.padanam.psc.data.model.ScanMode
 import com.padanam.psc.data.model.TopicSuggestion
@@ -41,6 +42,8 @@ data class AnalysingState(
     val deckDraft: AiDeckScanResult? = null,
     val destinations: List<ScanDestination> = emptyList(),
     val targetSetId: String? = null,
+    val deckDestinations: List<ScanDeckDestination> = emptyList(),
+    val targetDeckKey: String? = null,
     val suggestingTopics: Boolean = false,
     val topicNotice: String? = null,
     val savedTitle: String = "",
@@ -77,7 +80,7 @@ data class AnalysingState(
                 "Aligning English and Malayalam, then checking the answer"
             }
             "REVIEW" -> if (isDeck) {
-                "Check the cards, then save them to the shared deck library"
+                "Check the cards, then choose where they should go"
             } else {
                 "Check the draft, then choose where the questions should go"
             }
@@ -89,6 +92,9 @@ data class AnalysingState(
 
     val targetTitle: String?
         get() = destinations.firstOrNull { it.id == targetSetId }?.title
+
+    val targetDeck: ScanDeckDestination?
+        get() = deckDestinations.firstOrNull { it.key == targetDeckKey }
 }
 
 class AnalysingViewModel(private val container: AppContainer) : ViewModel() {
@@ -200,6 +206,18 @@ class AnalysingViewModel(private val container: AppContainer) : ViewModel() {
                         )
                     }
 
+                    /* Refresh the shared deck cache so the review can offer
+                       existing scanned subtopics as append targets. */
+                    val deckDestinations = withContext(Dispatchers.IO) {
+                        val base = session.serverUrl.ifBlank { settings.serverUrl }
+                        runCatching {
+                            val remote = container.serverApi.deckCards(base, session.token)
+                            container.deckCardStore.save(remote)
+                        }
+                        runCatching { container.deckRepository.scanDestinations() }
+                            .getOrDefault(emptyList())
+                    }
+
                     _state.update {
                         it.copy(
                             stage = "REVIEW",
@@ -210,7 +228,9 @@ class AnalysingViewModel(private val container: AppContainer) : ViewModel() {
                             deckDraft = result,
                             draft = null,
                             destinations = emptyList(),
-                            targetSetId = null
+                            targetSetId = null,
+                            deckDestinations = deckDestinations,
+                            targetDeckKey = null
                         )
                     }
                 } else {
@@ -244,7 +264,9 @@ class AnalysingViewModel(private val container: AppContainer) : ViewModel() {
                             draft = result,
                             deckDraft = null,
                             destinations = destinations,
-                            targetSetId = null
+                            targetSetId = null,
+                            deckDestinations = emptyList(),
+                            targetDeckKey = null
                         )
                     }
                 }
@@ -277,6 +299,12 @@ class AnalysingViewModel(private val container: AppContainer) : ViewModel() {
     fun selectTarget(setId: String?) {
         if (setId != null && _state.value.destinations.none { it.id == setId }) return
         _state.update { it.copy(targetSetId = setId, error = null) }
+    }
+
+    /** Chooses an existing deck subtopic for the scan, or null for a new deck. */
+    fun selectDeckTarget(key: String?) {
+        if (key != null && _state.value.deckDestinations.none { it.key == key }) return
+        _state.update { it.copy(targetDeckKey = key, deckError = null, topicNotice = null) }
     }
 
     /** Edits the topics that will be copied when a new set or deck is saved. */
@@ -488,6 +516,7 @@ class AnalysingViewModel(private val container: AppContainer) : ViewModel() {
         val snapshot = _state.value
         val draft = snapshot.draft
         val deckDraft = snapshot.deckDraft
+        val targetDeck = snapshot.targetDeck
         if (draft == null && deckDraft == null) return
         if (snapshot.running || snapshot.savingDeck || snapshot.deckSaved) return
 
@@ -516,7 +545,8 @@ class AnalysingViewModel(private val container: AppContainer) : ViewModel() {
                         deckDraft != null -> container.serverApi.saveDeckCards(
                             base,
                             session.token,
-                            deckDraft
+                            deckDraft,
+                            targetDeck
                         )
                         draft != null -> container.serverApi.saveDeckCards(
                             base,

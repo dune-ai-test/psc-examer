@@ -1346,8 +1346,8 @@
       '  "subTopic": "short grouping label for this deck",',
       '  "cards": [',
       '    {',
-      '      "en": { "question": "question text", "answer": "the single correct answer", "explanation": "brief reason the answer is correct" },',
-      '      "ml": { "question": "Malayalam question", "answer": "Malayalam answer", "explanation": "Malayalam reason" }',
+      '      "en": { "question": "question text", "answer": "the single correct answer" },',
+      '      "ml": { "question": "Malayalam question", "answer": "Malayalam answer" }',
       '    }',
       '  ]',
       '}',
@@ -1365,7 +1365,7 @@
       '- Preserve Malayalam script exactly. Do not transliterate it.',
       '- Ignore page numbers, instructions, advertisements, and answer-key tables outside the cards.',
       '- Clean up spacing and broken line wraps. Do not include HTML.',
-      '- Keep explanations to one or two short sentences. If no explanation can be given, use an empty string.',
+      '- Do not return explanations, reasons or extra keys. A card is only its question and answer.',
       '- If the pages contain no complete question-and-answer cards, return an empty cards array.',
       titleHint,
       subjectHint
@@ -1498,8 +1498,7 @@
       if (!enRaw) {
         enRaw = {
           question: raw.question || raw.questionEn || raw.stem,
-          answer: raw.answer || raw.answerEn || raw.correctAnswer,
-          explanation: raw.explanation || raw.explanationEn
+          answer: raw.answer || raw.answerEn || raw.correctAnswer
         };
       }
       var enQuestion = clean(enRaw.question || enRaw.stem);
@@ -1514,8 +1513,7 @@
         if (mlQuestion && mlAnswer) {
           ml = {
             question: mlQuestion,
-            answer: mlAnswer,
-            explanation: clean(mlRaw.explanation)
+            answer: mlAnswer
           };
         }
       }
@@ -1524,8 +1522,7 @@
         id: A.uid('card'),
         en: {
           question: enQuestion,
-          answer: enAnswer,
-          explanation: clean(enRaw.explanation || raw.explanation)
+          answer: enAnswer
         },
         ml: ml
       };

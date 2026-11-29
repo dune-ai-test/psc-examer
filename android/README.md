@@ -16,7 +16,8 @@ functions (`/api/auth`, `/api/admin`, `/api/sync`, `/api/scan`).
 - **Scan or import questions** — administrators capture up to 8 pages and pick
   **Question set** for four-option MCQs or **Deck cards** for one question and
   one answer per card. The bilingual draft can be reviewed before it is saved as
-  a new set, appended to an existing topic, or written to the shared deck pool.
+  a new set, appended to an existing topic, or written to a new or existing
+  shared deck subtopic.
 - **Bilingual quiz** — every question carries English and Malayalam text. The
   language switch changes question content only.
 - **Practice and mock exams** — choose question count and duration, resume an
@@ -58,7 +59,7 @@ the server. Learner accounts are created in the admin console.
 | Progress | Score trend, accuracy, streak, recent attempts |
 | Profile | Editable name, goal, language, history, admin entry, settings |
 | Scan camera | Live CameraX preview, flash, lens flip, Question set / Deck cards switch, SINGLE / MULTI / BATCH |
-| Analysing / review | File card, percentage, stage checklist, draft preview, new-set or append destination picker; deck scans show a card preview with **Save to decks** |
+| Analysing / review | File card, percentage, stage checklist, draft preview, new-set or append destination picker; deck scans show a card preview plus **Create a new deck** / **Continue an existing deck** targets |
 | Scan result | Saved banner, confidence chips, correct options, actions |
 | Exam setup | Practice/mock segmented control, count and duration chips |
 | Question | Custom timer/counter, palette, flags, leave and submit dialogs |
@@ -153,14 +154,17 @@ No `local.properties` secrets are needed. The app builds with no keys at all.
 5. **Review** — extraction stops at a draft. Nothing is written yet. A set draft
    previews the first questions and lists every existing set as an append
    destination alongside **Create a new set**. A deck draft previews the first
-   cards, edits the deck topics, and offers **Save to decks** only.
+   cards and lists **Create a new deck** plus every existing deck subtopic as a
+   continuation target. Choosing a target locks the deck’s main topic and
+   subtopic; clear it to edit topics for a new deck.
 6. **Save** — `LibraryRepository.saveScan` writes a new set, or `appendScan`
    updates the chosen set in place. Appending keeps its title, subject and
    previous questions, gives the new questions fresh IDs and bumps `updatedAt`.
    New titles get a `(2)`, `(3)` suffix if they collide. The administrator can
    also press **Save to decks** on a set review card to copy the same draft into
    the optional shared scanned-deck database without changing the library. A
-   deck scan never writes to the library: its only destination is the deck pool.
+   deck scan never writes to the library: it creates a new scanned deck or
+   appends to the selected deck subtopic, reusing that deck’s `deckId` and title.
 7. **Sync** — when auto-sync is on, the saved set is pushed to the signed-in
    workspace. The admin can then assign it to a learner from the admin console.
 
@@ -275,9 +279,13 @@ android/
 - [ ] Sign in as the learner and confirm only assigned sets appear.
 - [ ] Scan one clear page as admin; verify both languages and the correct option.
 - [ ] Switch the camera to **Deck cards**, scan a question-and-answer page, and
-      confirm the review shows one question and one answer per card.
+      confirm the review shows one question and one answer per card, with no
+      explanation block.
 - [ ] Press **Save to decks** on the deck review and confirm the cards appear in
       the deck library while the library sets are unchanged.
+- [ ] Scan another deck page, choose an existing deck subtopic under **Continue
+      an existing deck**, save, and confirm the cards were appended while the
+      deck’s title and topic stayed the same.
 - [ ] Open the Decks screen as admin and confirm the camera shortcut opens the
       scanner already in **Deck cards** mode.
 - [ ] Press **Save to decks** on a set review card and confirm the cards appear in

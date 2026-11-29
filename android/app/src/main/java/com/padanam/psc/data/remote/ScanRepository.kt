@@ -205,8 +205,7 @@ class ScanRepository(private val serverApi: ServerApi) {
         append("\"mainTopic\":\"One exact main topic from the fixed list\",")
         append("\"subTopic\":\"Short grouping label\",\"cards\":[")
         append("{\"question_en\":\"...\",\"question_ml\":\"...\",")
-        append("\"answer_en\":\"...\",\"answer_ml\":\"...\",")
-        append("\"explanation_en\":\"...\",\"explanation_ml\":\"...\"}]}\n")
+        append("\"answer_en\":\"...\",\"answer_ml\":\"...\"}]}\n")
         append("Choose mainTopic from this fixed list, exactly as written: ")
         append(Topics.MAIN.joinToString("; "))
         append(".\n")
@@ -231,9 +230,7 @@ class ScanRepository(private val serverApi: ServerApi) {
                 questionEn = questionEn.ifBlank { questionMl },
                 questionMl = questionMl,
                 answerEn = answerEn.ifBlank { answerMl },
-                answerMl = answerMl,
-                explanationEn = card.explanationEn.clean().ifBlank { card.explanationMl.clean() },
-                explanationMl = card.explanationMl.clean()
+                answerMl = answerMl
             )
         }
 
@@ -331,8 +328,8 @@ class ScanRepository(private val serverApi: ServerApi) {
                it is in Malayalam, put the original in the _ml fields and translate it
                into English. Never leave both empty. Use Malayalam script, not
                transliteration.
-            6. explanation_en and explanation_ml explain why the answer is correct in
-               one or two short sentences, in both languages. An empty string is fine.
+            6. Do not return explanations, reasons or extra keys. A card is only its
+               question and answer.
             7. subject is the broad subject such as Biology, Physics, Chemistry,
                Mathematics, History, Geography, Malayalam or General Knowledge.
                mainTopic is the deck-wide classification and must be one of the fixed

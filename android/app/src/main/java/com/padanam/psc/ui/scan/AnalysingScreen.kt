@@ -190,6 +190,7 @@ fun AnalysingScreen(
                     if (state.isDeck) {
                         DeckReviewPanel(
                             state = state,
+                            onSelectDeckTarget = vm::selectDeckTarget,
                             onDraftMainTopic = { vm.updateDraftTopic(mainTopic = it) },
                             onDraftSubTopic = { vm.updateDraftTopic(subTopic = it) },
                             onSuggestTopics = vm::suggestTopics,
@@ -454,6 +455,7 @@ private fun SavedBanner(
 @Composable
 private fun DeckReviewPanel(
     state: AnalysingState,
+    onSelectDeckTarget: (String?) -> Unit,
     onDraftMainTopic: (String) -> Unit,
     onDraftSubTopic: (String) -> Unit,
     onSuggestTopics: () -> Unit,
@@ -464,6 +466,7 @@ private fun DeckReviewPanel(
     val cardCount = draft.cards.size
     val deckError = state.deckError
     val topicNotice = state.topicNotice
+    val target = state.targetDeck
 
     Column(
         modifier = Modifier
@@ -503,27 +506,54 @@ private fun DeckReviewPanel(
         }
 
         Text(
-            if (state.deckSaved) {
-                "These cards are in the shared deck library. Your question sets were not changed."
-            } else {
-                "Each card keeps one question and one answer. Check the topics, then save them to the shared deck library."
+            when {
+                state.deckSaved && target != null ->
+                    "These cards were added to ${target.subTopic} under ${target.mainTopic}. Your question sets were not changed."
+                state.deckSaved ->
+                    "These cards are in the shared deck library. Your question sets were not changed."
+                target != null ->
+                    "Each card keeps one question and one answer. These cards will be appended to ${target.subTopic} under ${target.mainTopic}."
+                else ->
+                    "Each card keeps one question and one answer. Check the topics, then save them to the shared deck library or continue an existing deck."
             },
             style = AppType.BodySmall,
             color = InkMuted
         )
 
-        TopicEditor(
-            mainTopic = draft.mainTopic,
-            onMainTopicChange = onDraftMainTopic,
-            subTopic = draft.subTopic,
-            onSubTopicChange = onDraftSubTopic,
-            suggestions = emptyList(),
-            onSuggest = onSuggestTopics,
-            suggesting = state.suggestingTopics,
-            hint = "These topics are saved with the deck. The library is not changed."
-        )
+        if (target == null) {
+            TopicEditor(
+                mainTopic = draft.mainTopic,
+                onMainTopicChange = onDraftMainTopic,
+                subTopic = draft.subTopic,
+                onSubTopicChange = onDraftSubTopic,
+                suggestions = emptyList(),
+                onSuggest = onSuggestTopics,
+                suggesting = state.suggestingTopics,
+                hint = "These topics are saved with the deck. The library is not changed."
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "CONTINUING EXISTING DECK",
+                    style = AppType.MonoSmall.copy(letterSpacing = 0.8.sp),
+                    color = InkMuted
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    MonoChip(text = target.mainTopic, background = IndigoWash, color = IndigoText)
+                    MonoChip(text = target.subTopic, background = SurfaceMuted, color = InkMuted)
+                }
+                Text(
+                    "The selected deck's topic stays unchanged. Clear the selection below to edit topics for a new deck.",
+                    style = AppType.BodyTiny,
+                    color = InkMuted
+                )
+            }
+        }
 
-        if (!topicNotice.isNullOrBlank()) {
+        if (target == null && !topicNotice.isNullOrBlank()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -614,10 +644,44 @@ private fun DeckReviewPanel(
 
         ThinDivider()
 
+        Text(
+            "SAVE INTO",
+            style = AppType.MonoSmall.copy(letterSpacing = 0.8.sp),
+            color = InkMuted
+        )
+
+        DestinationRow(
+            title = "Create a new deck",
+            meta = "${draft.mainTopic} · ${draft.subTopic.ifBlank { draft.title }} · $cardCount cards",
+            selected = target == null,
+            onClick = {
+                if (!state.savingDeck && !state.deckSaved) onSelectDeckTarget(null)
+            }
+        )
+
+        if (state.deckDestinations.isNotEmpty()) {
+            Text(
+                "OR CONTINUE AN EXISTING DECK SUBTOPIC",
+                style = AppType.MonoSmall.copy(letterSpacing = 0.8.sp),
+                color = InkMuted
+            )
+            state.deckDestinations.forEach { destination ->
+                DestinationRow(
+                    title = destination.title.ifBlank { destination.subTopic },
+                    meta = "${destination.mainTopic} · ${destination.subTopic} · ${destination.cardCount} cards",
+                    selected = target?.key == destination.key,
+                    onClick = {
+                        if (!state.savingDeck && !state.deckSaved) onSelectDeckTarget(destination.key)
+                    }
+                )
+            }
+        }
+
         PrimaryButton(
             text = when {
-                state.savingDeck -> "Saving to decks…"
+                state.savingDeck -> if (target != null) "Adding to deck…" else "Saving to decks…"
                 state.deckSaved -> "Saved to decks"
+                target != null -> "Add to this deck"
                 else -> "Save to decks"
             },
             onClick = onSaveDeck,
@@ -626,10 +690,15 @@ private fun DeckReviewPanel(
         )
 
         Text(
-            if (state.deckSaved) {
-                "The cards are in the shared deck library. Your question sets were not changed."
-            } else {
-                "This writes the cards to the separate deck database. Your library is not changed."
+            when {
+                state.deckSaved && target != null ->
+                    "The cards were added to ${target.subTopic}. Your question sets were not changed."
+                state.deckSaved ->
+                    "The cards are in the shared deck library. Your question sets were not changed."
+                target != null ->
+                    "Saving appends these cards to the selected deck subtopic in the separate deck database. Your library is not changed."
+                else ->
+                    "This writes the cards to the separate deck database. Your library is not changed."
             },
             style = AppType.BodyTiny,
             color = InkMuted

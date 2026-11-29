@@ -75,8 +75,6 @@
       stemMl: stemMl,
       answer: answer,
       answerMl: answerMl,
-      explanation: cleanRemoteText(item.explanation, 2000),
-      explanationMl: cleanRemoteText(item.explanationMl, 2000),
       updatedAt: String(item.updatedAt || '')
     };
   }
@@ -95,9 +93,6 @@
       source: 'scan',
       stem: useMl ? card.stemMl : (card.stem || card.stemMl),
       answer: useMl ? card.answerMl : (card.answer || card.answerMl),
-      explanation: useMl
-        ? (card.explanationMl || card.explanation)
-        : (card.explanation || card.explanationMl),
       lang: useMl ? 'ml' : 'en'
     };
   }
@@ -153,7 +148,6 @@
           source: set.source,
           stem: view.stem,
           answer: view.options[question.answer] || '',
-          explanation: view.explanation || '',
           lang: view.lang
         });
       });
@@ -261,6 +255,37 @@
       return A.topicRank(a.name) - A.topicRank(b.name) || a.name.localeCompare(b.name);
     });
     return groups;
+  }
+
+  /* Existing deck subtopics that a scanned deck can continue. A subtopic that
+     already holds scanned cards keeps that deck id and title, so appending
+     updates the same scanned deck instead of creating a parallel one. */
+  function deckTargets() {
+    var targets = [];
+    topicGroups().forEach(function (topic) {
+      topic.subtopics.forEach(function (sub) {
+        var scanned = sub.cards.filter(function (card) {
+          return card.key.indexOf('scan:') === 0;
+        });
+        var first = scanned[0] || null;
+        targets.push({
+          key: first
+            ? 'scan:' + first.setId
+            : 'topic:' + encodeURIComponent(topic.name) + '/' + encodeURIComponent(sub.name),
+          deckId: first ? first.setId : '',
+          title: first ? (first.setTitle || sub.name) : sub.name,
+          mainTopic: topic.name,
+          subTopic: sub.name,
+          count: sub.cards.length
+        });
+      });
+    });
+    return targets;
+  }
+
+  function deckTarget(key) {
+    if (!key) return null;
+    return deckTargets().filter(function (target) { return target.key === key; })[0] || null;
   }
 
   function overview() {
@@ -568,9 +593,13 @@
     return remotePromise;
   }
 
-  function saveScan(draft) {
+  function saveScan(draft, target) {
     if (!authReady()) {
       return Promise.reject(new Error('Sign in to save scanned decks.'));
+    }
+    if (target && target.key) {
+      var live = deckTarget(target.key);
+      if (live) target = live;
     }
     var questions;
     if (draft && Array.isArray(draft.cards)) {
@@ -580,10 +609,8 @@
         return {
           stem: en.question || ml.question || '',
           answer: en.answer || ml.answer || '',
-          explanation: en.explanation || '',
           stemMl: ml.question || '',
-          answerMl: ml.answer || '',
-          explanationMl: ml.explanation || ''
+          answerMl: ml.answer || ''
         };
       }).filter(function (card) {
         return !!card.stem && !!card.answer;
@@ -597,10 +624,8 @@
         return {
           stem: en.stem || ml.stem,
           answer: answerEn || answerMl,
-          explanation: en.explanation || '',
           stemMl: question.ml ? ml.stem : '',
-          answerMl: question.ml ? answerMl : '',
-          explanationMl: question.ml ? (ml.explanation || '') : ''
+          answerMl: question.ml ? answerMl : ''
         };
       }).filter(function (question) {
         return !!question.stem && !!question.answer;
@@ -611,14 +636,17 @@
       return Promise.reject(new Error('There are no complete cards to save.'));
     }
 
-    return A.auth.api(REMOTE_ENDPOINT, {
+    var payload = {
       action: 'save',
-      title: (draft && draft.title) || 'Scanned deck',
-      mainTopic: (draft && draft.mainTopic) || '',
-      subTopic: (draft && draft.subTopic) || '',
+      title: (target && target.title) || (draft && draft.title) || 'Scanned deck',
+      mainTopic: (target && target.mainTopic) || (draft && draft.mainTopic) || '',
+      subTopic: (target && target.subTopic) || (draft && draft.subTopic) || '',
       language: 'both',
       questions: questions
-    }).then(function (data) {
+    };
+    if (target && target.deckId) payload.deckId = target.deckId;
+
+    return A.auth.api(REMOTE_ENDPOINT, payload).then(function (data) {
       return loadRemote(true).then(function () { return data; });
     });
   }
@@ -705,6 +733,8 @@
       var topic = canonicalTopic(name);
       return topicGroups().filter(function (item) { return item.name === topic; })[0] || null;
     },
+    targets: deckTargets,
+    target: deckTarget,
     hrefFor: hrefFor,
     topicHref: topicHref,
     start: start,

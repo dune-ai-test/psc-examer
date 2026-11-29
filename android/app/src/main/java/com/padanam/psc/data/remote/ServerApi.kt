@@ -5,6 +5,7 @@ import com.padanam.psc.data.model.AiDeckScanResult
 import com.padanam.psc.data.model.AiScanResult
 import com.padanam.psc.data.model.Decks
 import com.padanam.psc.data.model.RemoteDeckCard
+import com.padanam.psc.data.model.ScanDeckDestination
 import com.padanam.psc.data.model.TopicSuggestion
 import com.padanam.psc.data.model.Topics
 import com.padanam.psc.data.remote.Network.client
@@ -290,10 +291,8 @@ class ServerApi(
                 add(buildJsonObject {
                     put("stem", stem)
                     put("answer", answer)
-                    put("explanation", question.explanationEn)
                     put("stemMl", question.questionMl)
                     put("answerMl", option?.textMl.orEmpty())
-                    put("explanationMl", question.explanationMl)
                 })
             }
         }
@@ -304,7 +303,8 @@ class ServerApi(
     suspend fun saveDeckCards(
         baseUrl: String,
         token: String,
-        result: AiDeckScanResult
+        result: AiDeckScanResult,
+        target: ScanDeckDestination? = null
     ): Int = withContext(Dispatchers.IO) {
         val questions = buildJsonArray {
             result.cards.forEach { card ->
@@ -314,14 +314,20 @@ class ServerApi(
                 add(buildJsonObject {
                     put("stem", stem)
                     put("answer", answer)
-                    put("explanation", card.explanationEn)
                     put("stemMl", card.questionMl)
                     put("answerMl", card.answerMl)
-                    put("explanationMl", card.explanationMl)
                 })
             }
         }
-        postDeckCards(baseUrl, token, result.title, result.mainTopic, result.subTopic, questions)
+        postDeckCards(
+            baseUrl = baseUrl,
+            token = token,
+            title = target?.title?.trim().orEmpty().ifBlank { result.title },
+            mainTopic = target?.mainTopic?.trim().orEmpty().ifBlank { result.mainTopic },
+            subTopic = target?.subTopic?.trim().orEmpty().ifBlank { result.subTopic },
+            questions = questions,
+            deckId = target?.deckId.orEmpty()
+        )
     }
 
     private suspend fun postDeckCards(
@@ -330,7 +336,8 @@ class ServerApi(
         title: String,
         mainTopic: String,
         subTopic: String,
-        questions: JsonArray
+        questions: JsonArray,
+        deckId: String = ""
     ): Int {
         if (questions.isEmpty()) {
             throw ServerException("There are no complete cards to save to decks.")
@@ -341,6 +348,7 @@ class ServerApi(
             put("title", cleanTitle.take(160))
             put("mainTopic", mainTopic.trim().take(80))
             put("subTopic", subTopic.trim().take(120).ifBlank { cleanTitle.take(120) })
+            if (deckId.isNotBlank()) put("deckId", deckId.trim().take(60))
             put("language", "both")
             put("questions", questions)
         })
@@ -619,8 +627,6 @@ internal fun JsonObject.toRemoteDeckCard(): RemoteDeckCard? {
         stemMl = stemMl,
         answer = answer,
         answerMl = answerMl,
-        explanation = string("explanation").trim(),
-        explanationMl = string("explanationMl").trim(),
         updatedAt = string("updatedAt").trim()
     )
 }

@@ -94,9 +94,7 @@ data class AiDeckCard(
     @SerialName("question_en") val questionEn: String = "",
     @SerialName("question_ml") val questionMl: String = "",
     @SerialName("answer_en") val answerEn: String = "",
-    @SerialName("answer_ml") val answerMl: String = "",
-    @SerialName("explanation_en") val explanationEn: String = "",
-    @SerialName("explanation_ml") val explanationMl: String = ""
+    @SerialName("answer_ml") val answerMl: String = ""
 )
 
 /**

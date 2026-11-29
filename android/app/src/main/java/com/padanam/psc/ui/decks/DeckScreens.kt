@@ -251,9 +251,9 @@ fun DeckLibraryScreen(
                 }
                 item {
                     InfoNote(
-                        text = "Deck cards use the correct option and explanation from each " +
-                            "question, or the answer saved with a scanned card. Your place in a " +
-                            "round stays on this phone; learned cards sync with your account.",
+                        text = "Deck cards use the correct option from each question, or the " +
+                            "answer saved with a scanned card. Your place in a round stays on " +
+                            "this phone; learned cards sync with your account.",
                         icon = Icons.Rounded.Layers
                     )
                 }
@@ -950,21 +950,6 @@ private fun ColumnScope.RunnerCard(
                                 },
                                 color = Navy
                             )
-                            val why = card.explanation(language)
-                            if (why.isNotBlank()) {
-                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text("WHY", style = AppType.MonoChip, color = SuccessInk)
-                                    Text(
-                                        why,
-                                        style = if (malayalam) {
-                                            AppType.BodySmall.copy(fontFamily = Malayalam)
-                                        } else {
-                                            AppType.BodySmall
-                                        },
-                                        color = InkMuted
-                                    )
-                                }
-                            }
                         } else {
                             Text(
                                 "Check yourself before sorting the card.",

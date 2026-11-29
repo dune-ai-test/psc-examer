@@ -78,9 +78,21 @@ data class RemoteDeckCard(
     val stemMl: String = "",
     val answer: String = "",
     val answerMl: String = "",
-    val explanation: String = "",
-    val explanationMl: String = "",
     val updatedAt: String = ""
+)
+
+/**
+ * One existing deck subtopic that a new scan can continue. [deckId] is set
+ * when the subtopic already contains scanned cards, so appending reuses the
+ * same shared deck instead of creating a parallel one.
+ */
+data class ScanDeckDestination(
+    val key: String,
+    val deckId: String = "",
+    val title: String = "",
+    val mainTopic: String = "",
+    val subTopic: String = "",
+    val cardCount: Int = 0
 )
 
 /** A question projected into its one-question/one-answer deck card. */
@@ -96,9 +108,7 @@ data class DeckCard(
     private val stemMl: String,
     private val optionsEn: List<String>,
     private val optionsMl: List<String>,
-    private val answerIndex: Int,
-    private val explanationEn: String,
-    private val explanationMl: String
+    private val answerIndex: Int
 ) {
     private val mlReady: Boolean
         get() = stemMl.isNotBlank() &&
@@ -122,13 +132,6 @@ data class DeckCard(
     }
 
     fun answerLetter(): String = LETTERS.getOrElse(answerIndex) { "A" }
-
-    fun explanation(lang: String): String {
-        val primary = if (usesMalayalam(lang)) explanationMl else explanationEn
-        return primary.ifBlank {
-            if (usesMalayalam(lang)) explanationEn else explanationMl
-        }
-    }
 
     companion object {
         private val LETTERS = listOf("A", "B", "C", "D", "E", "F")
@@ -237,9 +240,7 @@ object Decks {
                         stemMl = question.questionMl,
                         optionsEn = question.optionsEn(),
                         optionsMl = question.optionsMl(),
-                        answerIndex = DeckCard.indexOfOption(question.correctOption),
-                        explanationEn = question.explanationEn,
-                        explanationMl = question.explanationMl
+                        answerIndex = DeckCard.indexOfOption(question.correctOption)
                     )
                 }
         }
@@ -274,9 +275,33 @@ object Decks {
             stemMl = stemMl,
             optionsEn = listOf(answerEn),
             optionsMl = listOf(answerMl),
-            answerIndex = 0,
-            explanationEn = remote.explanation,
-            explanationMl = remote.explanationMl
+            answerIndex = 0
+        )
+    }
+
+    /** Existing subtopics that a deck scan can continue. */
+    fun scanDestinations(cards: List<DeckCard>): List<ScanDeckDestination> {
+        val groups = LinkedHashMap<String, MutableList<DeckCard>>()
+        cards.forEach { card ->
+            val key = card.mainTopic + "\u0000" + card.subTopic
+            groups.getOrPut(key) { mutableListOf() } += card
+        }
+        return groups.values.map { group ->
+            val first = group.first()
+            val scanned = group.firstOrNull { isRemoteKey(it.key) }
+            ScanDeckDestination(
+                key = scanned?.let { "scan:${it.setId}" }
+                    ?: "topic:${first.mainTopic}\u0000${first.subTopic}",
+                deckId = scanned?.setId.orEmpty(),
+                title = scanned?.setTitle?.trim().orEmpty().ifBlank { first.subTopic },
+                mainTopic = first.mainTopic,
+                subTopic = first.subTopic,
+                cardCount = group.size
+            )
+        }.sortedWith(
+            compareBy<ScanDeckDestination> { Topics.rank(it.mainTopic) }
+                .thenBy { it.mainTopic.lowercase() }
+                .thenBy { it.subTopic.lowercase() }
         )
     }
 

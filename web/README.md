@@ -83,15 +83,21 @@ The deck database contains only scanned deck cards. The server creates its
 table automatically:
 
 - `padanam_deck_cards` stores `deck_id`, `card_id`, `main_topic`, `sub_topic`,
-  `language`, `stem`, `answer`, `explanation`, `updated_ms` and a small JSONB
-  payload with the Malayalam fields and deck title.
+  `language`, `stem`, `answer`, `updated_ms` and a small JSONB payload with the
+  Malayalam fields and deck title. A legacy `explanation` column may remain in
+  older databases; the app no longer writes or reads it.
 
 The administrator can press **Save to decks** after a scan. That writes the
 extracted cards to this database without changing the library or the draft.
+Deck scans have no explanations: each card is only its question and answer.
 The scan screen has a **Question set** / **Deck cards** switch: deck mode uses a
 separate AI prompt that asks for one question and one answer per card instead of
 four options, so plain Q&A pages work as well as marked MCQ papers. The Decks
 screen also links straight to `#/scan?mode=deck`.
+Deck review offers **Create a new deck** or **Continue an existing deck**.
+Continuing appends the cards to the selected main topic/subtopic and keeps that
+deck’s title and topic; if the subtopic already has scanned cards, their
+`deckId` is reused instead of creating a parallel deck.
 Signed-in users on the web and Android then see those cards in the deck
 library alongside their assigned sets. Card progress still syncs through the
 normal account workspace under `scan:<deckId>:<cardId>` keys. The connection
@@ -229,10 +235,12 @@ bypasses `/api/*`, so account and sync requests always reach the network.
 - **Scanning** — photos are resized in the browser (max 1600 px, JPEG) and sent
   to Gemini, a custom OpenAI-compatible endpoint, or the optional site proxy.
   Choose **Question set** to extract four-option MCQs, or **Deck cards** to
-  extract one question and one answer per card. Nothing is saved until you choose
-  **Create a new set**, **Save into** an existing set, or **Save to decks**.
+  extract one question and one answer per card, with no explanations. Nothing is
+  saved until you choose **Create a new set**, **Save into** an existing set,
+  **Create a new deck**, or **Continue an existing deck**.
   Appending keeps that set’s title, subject and previous questions. Deck mode
-  writes only to the separate scanned deck pool and leaves the library untouched.
+  writes only to the separate scanned deck pool and leaves the library untouched;
+  continuing an existing deck appends to that deck’s main topic and subtopic.
   Until the selected provider is configured, the sample extraction demonstrates
   the flow. **Fetch models** loads the live catalog from Gemini, the custom
   endpoint’s `/models` route, or the site `/api/models` Function.
