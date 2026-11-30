@@ -326,7 +326,7 @@ js/admin.js              admin API client for accounts, passwords and assignment
 js/deck.js               deck cards, rounds, swipe progress and scanned deck cache
 js/views.js              all page markup, including login and admin
 js/app.js                router, auth gates, actions, forms and startup
-assets/                  logo, favicon and self-hosted OFL fonts
+assets/                  logo, favicons, app icons and self-hosted OFL fonts
 _routes.json             limits Pages Functions to /api/* requests
 ../functions/_shared.js  Neon, schema, sessions, hashing and HTTP helpers
 ../functions/api/auth.js Pages Function; login, session, logout and status

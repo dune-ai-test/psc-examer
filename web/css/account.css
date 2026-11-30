@@ -444,7 +444,13 @@ body.is-auth .view {
   margin-bottom: 24px;
   text-decoration: none;
 }
-.auth-brand img { border-radius: 12px; box-shadow: 0 10px 22px -12px rgba(18, 23, 43, .7); }
+.auth-brand img {
+  border-radius: 12px;
+  background: #F7F2E7;
+  border: 1px solid rgba(201, 162, 75, .4);
+  box-sizing: border-box;
+  box-shadow: 0 10px 22px -12px rgba(18, 23, 43, .7);
+}
 .auth-brand span { display: flex; flex-direction: column; }
 .auth-brand strong {
   font-family: var(--font-display);

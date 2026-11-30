@@ -1,5 +1,6 @@
 package com.padanam.psc.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -32,7 +34,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -40,9 +43,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.padanam.psc.R
 import com.padanam.psc.data.local.AttemptEntity
 import com.padanam.psc.ui.theme.AppType
-import com.padanam.psc.ui.theme.Bricolage
+import com.padanam.psc.ui.theme.BrandCream
+import com.padanam.psc.ui.theme.BrandGold
 import com.padanam.psc.ui.theme.Danger
 import com.padanam.psc.ui.theme.DangerSoft
 import com.padanam.psc.ui.theme.Hairline
@@ -489,21 +494,20 @@ fun SmallTag(text: String, modifier: Modifier = Modifier, background: Color = Su
 
 @Composable
 fun BrandMark(modifier: Modifier = Modifier, size: Dp = 34.dp) {
+    val shape = RoundedCornerShape(size * 0.32f)
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(size * 0.32f))
-            .background(Navy),
+            .clip(shape)
+            .background(BrandCream)
+            .border(1.dp, BrandGold.copy(alpha = 0.38f), shape),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            "P",
-            style = androidx.compose.ui.text.TextStyle(
-                fontFamily = Bricolage,
-                fontWeight = FontWeight.Bold,
-                fontSize = (size.value * 0.5f).sp
-            ),
-            color = SurfaceWhite
+        Image(
+            painter = painterResource(R.drawable.brand_mark),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit
         )
     }
 }

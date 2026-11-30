@@ -1,6 +1,7 @@
 # Design references and analysis scratch — not part of the Android app
 html/
 tools/
+logo-options/
 
 # Android secrets (put your real keys here locally, never commit them)
 android/local.properties

@@ -4,7 +4,7 @@
    ========================================================= */
 'use strict';
 
-var CACHE = 'padanam-web-v17';
+var CACHE = 'padanam-web-v18';
 var ASSETS = [
   './',
   './index.html',
@@ -24,8 +24,13 @@ var ASSETS = [
   './js/deck.js',
   './js/views.js',
   './js/app.js',
-  './assets/favicon.svg',
-  './assets/logo.svg',
+  './assets/favicon-16.png',
+  './assets/favicon-32.png',
+  './assets/apple-touch-icon.png',
+  './assets/icon-192.png',
+  './assets/icon-512.png',
+  './assets/icon-maskable-512.png',
+  './assets/logo.png',
   './assets/fonts/bricolage_600.ttf',
   './assets/fonts/bricolage_700.ttf',
   './assets/fonts/dm_sans_400.ttf',

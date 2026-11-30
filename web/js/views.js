@@ -2655,7 +2655,7 @@
     return '<div class="auth-gate">' +
       '<section class="auth-card">' +
         '<a class="auth-brand" href="#/login">' +
-          '<img src="assets/logo.svg" alt="" width="46" height="46">' +
+          '<img src="assets/logo.png" alt="" width="46" height="46">' +
           '<span><strong>Padanam</strong><small>PSC study library</small></span>' +
         '</a>' +
         '<p class="eyebrow"><span class="eyebrow-dot"></span>Sign in</p>' +
@@ -2684,7 +2684,7 @@
     return '<div class="auth-gate">' +
       '<section class="auth-card">' +
         '<a class="auth-brand" href="#/home">' +
-          '<img src="assets/logo.svg" alt="" width="46" height="46">' +
+          '<img src="assets/logo.png" alt="" width="46" height="46">' +
           '<span><strong>Padanam</strong><small>PSC study library</small></span>' +
         '</a>' +
         '<p class="eyebrow"><span class="eyebrow-dot"></span>Setup needed</p>' +

@@ -707,7 +707,13 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   color: var(--muted);
   font-size: 13px;
 }
-.boot img { border-radius: 14px; box-shadow: var(--shadow-card); }
+.boot img {
+  border-radius: 14px;
+  background: #F7F2E7;
+  border: 1px solid rgba(201, 162, 75, .4);
+  box-sizing: border-box;
+  box-shadow: var(--shadow-card);
+}
 
 /* ── Small screens: base ──────────────────────────────── */
 @media (max-width: 720px) {

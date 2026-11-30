@@ -26,6 +26,9 @@
 .brand-mark {
   width: 36px; height: 36px;
   border-radius: 10px;
+  background: #F7F2E7;
+  border: 1px solid rgba(201, 162, 75, .4);
+  box-sizing: border-box;
   box-shadow: 0 10px 20px -12px rgba(18, 23, 43, .7);
   flex: none;
 }

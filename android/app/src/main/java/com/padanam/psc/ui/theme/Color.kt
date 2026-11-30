@@ -137,6 +137,10 @@ val OnDark = Color(0xFFFFFFFF)
 /** Constant near-black for text and icons laid over fixed white buttons. */
 val OnLight = Color(0xFF12172B)
 
+/** Fixed warm paper and gold for the Padanam monogram tile, in both themes. */
+val BrandCream = Color(0xFFF7F2E7)
+val BrandGold = Color(0xFFC9A24B)
+
 // Dark gradient cards keep their dedicated dark palette in both themes.
 val CardTop = Color(0xFF1E2544)
 val CardBottom = Color(0xFF12172B)
