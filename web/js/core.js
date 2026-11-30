@@ -555,6 +555,8 @@
   A.state = defaults();
   A.storageAvailable = true;
   A.normalizeState = normalize;
+  A.normalizeDeckProgress = normalizeDeckProgress;
+  A.normalizeDeckSession = normalizeDeckSession;
 
   A.load = function (options) {
     options = options || {};

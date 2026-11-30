@@ -69,7 +69,7 @@ the server. Learner accounts are created in the admin console.
 | Deck study | One-card reveal, swipe or buttons, undo, missed-pile review and shuffle |
 | Answer review | Filters, stored answer cards, correct/selected visuals |
 | Admin console | Learners, create account, sync admin library, reset learner password, assign sets |
-| Settings | Account, site address, cloud sync, sign out |
+| Settings | Account, site address, cloud sync, backups, sign out |
 
 ## Tech stack
 
@@ -182,6 +182,9 @@ No `local.properties` secrets are needed. The app builds with no keys at all.
   `scan:<deckId>:<cardId>` for scanned deck cards.
 - Scanned deck cards themselves are cached from `/api/decks`; the database
   connection string stays on the server and is never stored in the APK.
+- Deck backups are separate JSON files. They carry learned card state and the
+  current round, so restoring one never changes the library; a library import
+  leaves deck progress untouched.
 - The sync payload matches the web JSON exactly, so `padanam_sets`,
   `padanam_attempts` and `padanam_profile` are shared between web and Android.
 - Signing out clears the offline cache so the next account cannot read the

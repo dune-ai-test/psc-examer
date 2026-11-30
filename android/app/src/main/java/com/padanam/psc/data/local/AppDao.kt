@@ -276,16 +276,29 @@ interface AppDao {
         deleteAllDeckProgress()
     }
 
-    /** Replaces the whole offline library with an imported backup. */
+    /**
+     * Replaces the offline library with an imported backup. Deck progress is
+     * deliberately kept: deck backups are imported separately, and an older
+     * library-only backup must not erase what the learner has already swiped.
+     */
     @Transaction
     suspend fun replaceLibrary(
         sets: List<SetEntity>,
         questions: List<QuestionEntity>,
         attempts: List<AttemptEntity>
     ) {
-        resetLibrary()
+        deleteAllAttempts()
+        deleteAllQuestions()
+        deleteAllSets()
         insertSets(sets)
         insertQuestions(questions)
         insertAttempts(attempts)
+    }
+
+    /** Replaces every learned deck card, used by a deck-only backup import. */
+    @Transaction
+    suspend fun replaceDeckProgress(entries: List<DeckProgressEntity>) {
+        deleteAllDeckProgress()
+        if (entries.isNotEmpty()) upsertDeckProgress(entries)
     }
 }

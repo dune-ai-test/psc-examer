@@ -2839,6 +2839,12 @@
     var provider = A.gemini.provider(settings);
     var bytes = A.storageBytes();
     var library = A.libraryStats();
+    var deckEntries = Object.keys(A.state.deckProgress || {}).map(function (key) {
+      return A.state.deckProgress[key];
+    });
+    var deckLearned = deckEntries.filter(function (entry) {
+      return entry && entry.status === 'known';
+    }).length;
     var syncInfo = A.sync ? A.sync.info() : null;
     var syncConfig = A.sync ? A.sync.config() : { token: '', auto: false };
     var accountMode = !!(A.auth && A.auth.isAccount());
@@ -3175,28 +3181,31 @@
                   '<div class="test-result" id="syncTestResult"></div>' +
                 '</form>') +
             '<div class="settings-note">' + icon('lock') +
-              '<span>' + e(syncStatus) + ' Only sets, questions, attempts and profile are stored in Neon. Photos, scan images and AI keys are never uploaded.</span>' +
+              '<span>' + e(syncStatus) + ' Only sets, questions, attempts, profile and deck progress are stored in Neon. Photos, scan images and AI keys are never uploaded.</span>' +
             '</div>' +
           '</section>' : '') +
 
           (adminConsole ? '<section class="card settings-card">' +
             '<div class="settings-card-head">' +
               '<span class="settings-icon settings-icon--success">' + icon('database') + '</span>' +
-              '<div><h2>Data &amp; backups</h2><p>Export the admin library and import an earlier Padanam backup. Neon never receives photos or API keys.</p></div>' +
+              '<div><h2>Data &amp; backups</h2><p>Export the library or deck progress and import earlier Padanam backups. Neon never receives photos or API keys.</p></div>' +
             '</div>' +
             '<div class="about-list">' +
               '<div><span>Sets in library</span><strong>' + library.sets + '</strong></div>' +
               '<div><span>Questions</span><strong>' + library.questions + ' (' + library.bilingual + ' bilingual)</strong></div>' +
               '<div><span>Attempts saved</span><strong>' + A.state.attempts.length + '</strong></div>' +
+              '<div><span>Deck cards saved</span><strong>' + deckEntries.length + ' (' + deckLearned + ' learned)</strong></div>' +
               '<div><span>Local storage used</span><strong class="mono">' + A.fmtBytes(bytes) + '</strong></div>' +
             '</div>' +
             '<div class="danger-actions">' +
               '<button type="button" class="btn btn-ghost btn-sm" data-action="export-data">' + icon('download') + ' Export a backup file</button>' +
               '<button type="button" class="btn btn-ghost btn-sm" data-action="import-data">' + icon('import') + ' Import from a backup</button>' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-action="export-deck">' + icon('layers') + ' Export deck backup</button>' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-action="import-deck">' + icon('layers') + ' Import deck backup</button>' +
               '<button type="button" class="btn btn-subtle btn-sm" data-action="restore-demos">' + icon('refresh') + ' Add the demo sets</button>' +
             '</div>' +
             '<div class="settings-note">' + icon('info') +
-              '<span>Press <b>Sync now</b> above after adding or importing sets so they reach Neon. Assigned sets are pulled by each user on their next sync.</span>' +
+              '<span>Deck backups hold learned card state and the current round. They are separate, so restoring one never changes the library. Press <b>Sync now</b> above after adding or importing sets so they reach Neon. Assigned sets are pulled by each user on their next sync.</span>' +
             '</div>' +
           '</section>' : '') +
 

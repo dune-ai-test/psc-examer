@@ -5,7 +5,10 @@ import com.padanam.psc.data.local.DeckProgressEntity
 import com.padanam.psc.data.local.QuestionEntity
 import com.padanam.psc.data.local.SetEntity
 import com.padanam.psc.data.model.AnswerRecord
+import com.padanam.psc.data.model.DeckAction
+import com.padanam.psc.data.model.DeckProgressSnapshot
 import com.padanam.psc.data.model.DeckResult
+import com.padanam.psc.data.model.DeckSession
 import com.padanam.psc.data.model.DeckStatus
 import com.padanam.psc.data.model.QuizMode
 import com.padanam.psc.data.model.Topics
@@ -46,6 +49,14 @@ data class BackupImport(
     val profile: ImportedProfile?
 ) {
     val questionCount: Int get() = sets.sumOf { it.second.size }
+}
+
+/** Deck-only backup: learned card state plus the current round on this phone. */
+data class DeckBackup(
+    val progress: List<DeckProgressEntity>,
+    val session: DeckSession?
+) {
+    val learnedCount: Int get() = progress.count { it.status == DeckStatus.KNOWN }
 }
 
 /**
@@ -99,6 +110,91 @@ object WebBackup {
             })
         }
         return AppJson.encodeToString(JsonObject.serializer(), root)
+    }
+
+    /**
+     * A deck backup is deliberately separate from the library export. It
+     * carries the learned state for every card and the round saved on this
+     * phone, using web-compatible field names and dates.
+     */
+    fun encodeDeck(progress: List<DeckProgressEntity>, session: DeckSession?): String {
+        val root = buildJsonObject {
+            put("app", "padanam")
+            put("kind", "deck-backup")
+            put("version", 1)
+            put("exportedAt", Instant.now().toString())
+            put("deckProgress", buildJsonArray {
+                progress
+                    .sortedBy { it.cardKey }
+                    .take(MAX_DECK_CARDS)
+                    .forEach { add(deckProgressToJson(it)) }
+            })
+            if (session == null) {
+                put("deckSession", JsonNull)
+            } else {
+                put("deckSession", deckSessionToJson(session))
+            }
+        }
+        return AppJson.encodeToString(JsonObject.serializer(), root)
+    }
+
+    fun deckSessionToJson(session: DeckSession): JsonObject = buildJsonObject {
+        put("id", session.id)
+        put("mainTopic", session.mainTopic)
+        put("subTopic", session.subTopic)
+        put("scope", if (session.subTopic.isBlank()) "topic" else "subtopic")
+        put("keys", buildJsonArray {
+            session.keys.distinct().take(MAX_DECK_CARDS).forEach { add(JsonPrimitive(it)) }
+        })
+        put("actions", buildJsonArray {
+            session.actions.takeLast(MAX_DECK_CARDS).forEach { action ->
+                add(buildJsonObject {
+                    put("key", action.key)
+                    put(
+                        "result",
+                        if (action.result == DeckResult.AGAIN) DeckResult.AGAIN else DeckResult.GOT_IT
+                    )
+                    put("at", jsonDate(action.atEpochMs))
+                    if (action.before == null) {
+                        put("before", JsonNull)
+                    } else {
+                        put("before", deckSnapshotToJson(action.before))
+                    }
+                })
+            }
+        })
+        put("round", session.round.coerceAtLeast(1))
+        put("startedAt", jsonDate(session.startedAtEpochMs))
+    }
+
+    private fun deckSnapshotToJson(snapshot: DeckProgressSnapshot): JsonObject {
+        val status = DeckStatus.normalize(snapshot.status)
+        return buildJsonObject {
+            put("status", status)
+            put(
+                "lastResult",
+                when (status) {
+                    DeckStatus.KNOWN -> DeckResult.GOT_IT
+                    DeckStatus.SEEN -> DeckResult.AGAIN
+                    else -> ""
+                }
+            )
+            put(
+                "seenAt",
+                if (status == DeckStatus.UNSEEN || snapshot.seenAtEpochMs <= 0L) {
+                    ""
+                } else {
+                    jsonDate(snapshot.seenAtEpochMs)
+                }
+            )
+            put(
+                "updatedAt",
+                jsonDate(
+                    snapshot.updatedAtEpochMs.takeIf { it > 0L }
+                        ?: System.currentTimeMillis()
+                )
+            )
+        }
     }
 
     fun setToJson(set: SetEntity, questions: List<QuestionEntity>): JsonObject = buildJsonObject {
@@ -259,6 +355,113 @@ object WebBackup {
 
     fun validDeckKey(key: String): Boolean =
         key.length in 3..320 && DECK_KEY.matches(key)
+
+    fun decodeDeck(raw: String): DeckBackup? {
+        val root = runCatching { AppJson.parseToJsonElement(raw) }.getOrNull() as? JsonObject
+            ?: return null
+        val source = (root["data"] as? JsonObject) ?: root
+        val deck = source["deck"] as? JsonObject
+        val progressElement = source["deckProgress"]
+            ?: deck?.get("progress")
+            ?: deck?.get("deckProgress")
+        val sessionElement = source["deckSession"]
+            ?: deck?.get("session")
+            ?: deck?.get("deckSession")
+        if (progressElement == null && sessionElement == null) return null
+
+        val progress = when (progressElement) {
+            is JsonArray -> progressElement.mapNotNull { element ->
+                (element as? JsonObject)?.let(::parseDeckProgress)
+            }
+            is JsonObject -> progressElement.entries.mapNotNull { (key, value) ->
+                val payload = value as? JsonObject ?: return@mapNotNull null
+                val withKey = if (payload.string("key").isNotBlank()) {
+                    payload
+                } else {
+                    JsonObject(payload + ("key" to JsonPrimitive(key)))
+                }
+                parseDeckProgress(withKey)
+            }
+            else -> emptyList()
+        }.distinctBy { it.cardKey }.take(MAX_DECK_CARDS)
+
+        val session = (sessionElement as? JsonObject)?.let(::parseDeckSession)
+        if (progress.isEmpty() && session == null && source.string("kind") != "deck-backup") {
+            return null
+        }
+        return DeckBackup(progress = progress, session = session)
+    }
+
+    fun parseDeckSession(payload: JsonObject): DeckSession? {
+        val mainTopic = payload.string("mainTopic").trim()
+        if (mainTopic.isBlank()) return null
+        val keys = stringArray(payload["keys"])
+            .filter(::validDeckKey)
+            .distinct()
+            .take(MAX_DECK_CARDS)
+        if (keys.isEmpty()) return null
+        val keySet = keys.toHashSet()
+
+        val actions = payload.array("actions").mapNotNull { element ->
+            val action = element as? JsonObject ?: return@mapNotNull null
+            val key = action.string("key").trim()
+            if (!keySet.contains(key)) return@mapNotNull null
+            val result = if (DeckResult.normalize(action.string("result")) == DeckResult.AGAIN) {
+                DeckResult.AGAIN
+            } else {
+                DeckResult.GOT_IT
+            }
+            DeckAction(
+                key = key,
+                result = result,
+                atEpochMs = dateValue(action["at"]).takeIf { it > 0L }
+                    ?: System.currentTimeMillis(),
+                before = (action["before"] as? JsonObject)?.let(::parseDeckSnapshot)
+            )
+        }.takeLast(MAX_DECK_CARDS)
+
+        val subTopic = payload.string("subTopic").trim()
+        return DeckSession(
+            id = payload.string("id").trim().ifBlank { "deck_${UUID.randomUUID()}" },
+            mainTopic = mainTopic,
+            subTopic = subTopic,
+            scope = if (subTopic.isBlank()) "topic" else "subtopic",
+            keys = keys,
+            actions = actions,
+            round = ((payload["round"] as? JsonPrimitive)?.intOrNull ?: 1).coerceAtLeast(1),
+            startedAtEpochMs = dateValue(payload["startedAt"]).takeIf { it > 0L }
+                ?: System.currentTimeMillis()
+        )
+    }
+
+    private fun parseDeckSnapshot(payload: JsonObject): DeckProgressSnapshot? {
+        val updated = parseJsonDate(payload.string("updatedAt"))
+        if (updated <= 0L) return null
+        val result = DeckResult.normalize(payload.string("lastResult"))
+        val status = when (val raw = payload.string("status")) {
+            DeckStatus.KNOWN, DeckStatus.SEEN, DeckStatus.UNSEEN -> raw
+            else -> when (result) {
+                DeckResult.GOT_IT -> DeckStatus.KNOWN
+                DeckResult.AGAIN -> DeckStatus.SEEN
+                else -> DeckStatus.SEEN
+            }
+        }
+        val seenAt = if (status == DeckStatus.UNSEEN) {
+            0L
+        } else {
+            parseJsonDate(payload.string("seenAt")).takeIf { it > 0L } ?: updated
+        }
+        return DeckProgressSnapshot(
+            status = status,
+            lastResult = when (status) {
+                DeckStatus.KNOWN -> DeckResult.GOT_IT
+                DeckStatus.SEEN -> DeckResult.AGAIN
+                else -> ""
+            },
+            seenAtEpochMs = seenAt,
+            updatedAtEpochMs = updated
+        )
+    }
 
     // ------------------------------------------------------------ import
 

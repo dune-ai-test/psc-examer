@@ -113,11 +113,18 @@ fun ProfileScreen(
     var helpOpen by remember { mutableStateOf(false) }
     var privacyOpen by remember { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
+    var pendingDeckImport by remember { mutableStateOf<Uri?>(null) }
 
     val importPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) pendingImport = uri
+    }
+
+    val deckImportPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) pendingDeckImport = uri
     }
 
     val streak = Format.attemptStreak(attempts)
@@ -454,6 +461,28 @@ fun ProfileScreen(
                                 }
                             }
                         )
+                        ThinDivider()
+                        SettingsRow(
+                            label = "Export deck backup",
+                            value = "Progress + round",
+                            onClick = { appVm.exportDeck() }
+                        )
+                        ThinDivider()
+                        SettingsRow(
+                            label = "Import deck backup",
+                            value = if (backupOp.busy) "Reading…" else "Deck files only",
+                            onClick = {
+                                if (!backupOp.busy) {
+                                    deckImportPicker.launch(
+                                        arrayOf(
+                                            "application/json",
+                                            "text/plain",
+                                            "application/octet-stream"
+                                        )
+                                    )
+                                }
+                            }
+                        )
                         if (backupOp.message.isNotBlank()) {
                             ThinDivider()
                             Text(
@@ -551,7 +580,7 @@ fun ProfileScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Importing replaces this phone's library, results and profile with the contents of the file. Your server address and account stay as they are.",
+                        "Importing replaces this phone's library, results and profile with the contents of the file. Your server address, account and deck progress stay as they are.",
                         style = AppType.BodySmall,
                         color = InkMuted
                     )
@@ -575,6 +604,45 @@ fun ProfileScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingImport = null }) {
+                    Text("Cancel", style = AppType.ButtonSmall, color = InkMuted)
+                }
+            }
+        )
+    }
+
+    if (pendingDeckImport != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeckImport = null },
+            containerColor = SurfaceWhite,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Import this deck backup?", style = AppType.Question, color = Navy) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Importing replaces this phone's learned deck cards and current round with the contents of the file. Your library, results and profile stay as they are.",
+                        style = AppType.BodySmall,
+                        color = InkMuted
+                    )
+                    Text(
+                        "Deck backups from both Padanam web and Android are accepted.",
+                        style = AppType.BodySmall,
+                        color = InkMuted
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val uri = pendingDeckImport
+                        pendingDeckImport = null
+                        if (uri != null) appVm.importDeck(uri)
+                    }
+                ) {
+                    Text("Import decks", style = AppType.ButtonSmall, color = Indigo)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeckImport = null }) {
                     Text("Cancel", style = AppType.ButtonSmall, color = InkMuted)
                 }
             }

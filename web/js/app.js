@@ -1159,6 +1159,46 @@
     if (input) input.click();
   };
 
+  actions['export-deck'] = function () {
+    if (!requireAdmin()) return;
+    var progress = A.state.deckProgress || {};
+    var session = A.state.deckSession ? A.clone(A.state.deckSession) : null;
+    var entries = Object.keys(progress).map(function (key) {
+      var entry = progress[key];
+      return {
+        key: key,
+        status: entry.status,
+        lastResult: entry.lastResult || '',
+        seenAt: entry.seenAt || '',
+        updatedAt: entry.updatedAt
+      };
+    });
+    var payload = {
+      app: 'padanam',
+      kind: 'deck-backup',
+      version: A.VERSION,
+      exportedAt: new Date().toISOString(),
+      deckProgress: entries,
+      deckSession: session
+    };
+    var learned = entries.filter(function (entry) { return entry.status === 'known'; }).length;
+    var filename = 'padanam-decks-' + A.todayKey() + '.json';
+    A.download(filename, JSON.stringify(payload, null, 2), 'application/json');
+    A.toast({
+      title: 'Deck backup downloaded',
+      message: 'The file has ' + A.plural(entries.length, 'deck card') + ' (' +
+        A.plural(learned, 'learned card') + ')' +
+        (session ? ' and the current round.' : '.'),
+      kind: 'success'
+    });
+  };
+
+  actions['import-deck'] = function () {
+    if (!requireAdmin()) return;
+    var input = document.getElementById('importDeckFile');
+    if (input) input.click();
+  };
+
   actions['toggle-key'] = function (btn) {
     var targetId = (btn && btn.getAttribute('data-target')) || 'apiKey';
     var input = document.getElementById(targetId);
@@ -2127,6 +2167,103 @@
     });
   }
 
+  function deckProgressMap(value) {
+    var out = {};
+    if (Array.isArray(value)) {
+      value.forEach(function (entry) {
+        if (!entry || typeof entry !== 'object') return;
+        var key = String(entry.key || '').trim();
+        if (key) out[key] = entry;
+      });
+    } else if (value && typeof value === 'object') {
+      out = value;
+    }
+    return out;
+  }
+
+  function deckPayload(source) {
+    if (!source || typeof source !== 'object') {
+      return { has: false, progress: null, session: null };
+    }
+    var deck = source.deck && typeof source.deck === 'object' ? source.deck : null;
+    var rawProgress = source.deckProgress;
+    var rawSession = source.deckSession;
+    if (rawProgress === undefined && deck) {
+      rawProgress = deck.progress !== undefined ? deck.progress : deck.deckProgress;
+    }
+    if (rawSession === undefined && deck) {
+      rawSession = deck.session !== undefined ? deck.session : deck.deckSession;
+    }
+    var has = rawProgress !== undefined || rawSession !== undefined;
+    return {
+      has: has,
+      progress: has ? A.normalizeDeckProgress(deckProgressMap(rawProgress)) : null,
+      session: has ? A.normalizeDeckSession(rawSession) : null
+    };
+  }
+
+  function handleDeckImportFile(file) {
+    if (!requireAdmin()) return Promise.resolve();
+    if (!file) return Promise.resolve();
+
+    return A.readFileText(file).then(function (text) {
+      var parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch (err) {
+        throw new Error('That file is not valid JSON. Choose a Padanam deck backup file.');
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('That file does not look like a Padanam deck backup.');
+      }
+
+      var source = parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
+      var decks = deckPayload(source);
+      if (!decks.has) {
+        var isLibrary = Array.isArray(source.sets) || Array.isArray(source.attempts) ||
+          (source.profile && typeof source.profile === 'object');
+        throw new Error(isLibrary
+          ? 'That is a library backup. Use “Import from a backup” to restore it.'
+          : 'That file has no deck progress. Choose a file made with “Export deck backup”.');
+      }
+
+      var progress = decks.progress;
+      var session = decks.session;
+      var keys = Object.keys(progress);
+      if (!keys.length && !session && source.kind !== 'deck-backup') {
+        throw new Error('That file has no deck progress. Choose a file made with “Export deck backup”.');
+      }
+      var learned = keys.filter(function (key) {
+        return progress[key].status === 'known';
+      }).length;
+      var roundCards = session ? session.keys.length : 0;
+
+      return A.confirm({
+        title: 'Import this deck backup?',
+        message: '“' + file.name + '” has ' + A.plural(keys.length, 'deck card') + ' (' +
+          A.plural(learned, 'learned card') + ')' +
+          (session ? ' and a current round of ' + A.plural(roundCards, 'card') : ' and no current round') +
+          '. Importing replaces this browser’s deck progress and current round. Your library, results and profile stay as they are.',
+        confirmText: 'Import decks',
+        danger: true
+      }).then(function (ok) {
+        if (!ok) return;
+
+        A.state.deckProgress = progress;
+        A.state.deckSession = session;
+        A.save();
+        if (A.sync && typeof A.sync.schedule === 'function') A.sync.schedule();
+        A.refresh();
+        A.toast({
+          title: 'Deck backup imported',
+          message: A.plural(keys.length, 'deck card') + ' restored' +
+            (session ? ' with the current round.' : '.'),
+          kind: 'success'
+        });
+      });
+    });
+  }
+
   function handleImportFile(file) {
     if (!requireAdmin()) return Promise.resolve();
     if (!file) return Promise.resolve();
@@ -2143,19 +2280,34 @@
       }
 
       var source = parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
+      var decks = deckPayload(source);
       var recognised = Array.isArray(source.sets) || Array.isArray(source.attempts) || (source.profile && typeof source.profile === 'object');
       if (!recognised) {
-        throw new Error('That file does not contain a Padanam library. Choose a backup made from Settings or Profile.');
+        throw new Error(decks.has
+          ? 'That is a deck backup. Use “Import deck backup” to restore it.'
+          : 'That file does not contain a Padanam library. Choose a backup made from Settings or Profile.');
       }
 
       var normalized = A.normalizeState(source);
+      var includesDecks = decks.has;
+      if (includesDecks) {
+        normalized.deckProgress = decks.progress;
+        normalized.deckSession = decks.session;
+      } else {
+        normalized.deckProgress = A.clone(A.state.deckProgress);
+        normalized.deckSession = A.clone(A.state.deckSession);
+      }
       var setCount = normalized.sets.length;
       var attemptCount = normalized.attempts.length;
 
       return A.confirm({
         title: 'Import this backup?',
         message: '“' + file.name + '” has ' + A.plural(setCount, 'set') + ' and ' + A.plural(attemptCount, 'attempt') +
-          '. Importing replaces your current library, results and profile. Your saved API keys stay in this browser.',
+          '. Importing replaces your current library, results and profile. ' +
+          (includesDecks
+            ? 'Deck progress from the file is restored too. '
+            : 'Your deck progress stays in this browser. ') +
+          'Your saved API keys stay in this browser.',
         confirmText: 'Import backup',
         danger: true
       }).then(function (ok) {
@@ -2344,6 +2496,13 @@
       if (files.length) {
         Promise.resolve(views.scanAddFiles(files)).catch(reportError);
       }
+      return;
+    }
+
+    if (target.id === 'importDeckFile') {
+      var deckFile = target.files && target.files[0];
+      target.value = '';
+      if (deckFile) handleDeckImportFile(deckFile).catch(reportError);
       return;
     }
 

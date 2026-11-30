@@ -76,6 +76,7 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
     private val dao = container.dao
     private val settingsRepo = container.settingsRepository
     private val libraryRepo = container.libraryRepository
+    private val deckRepo = container.deckRepository
 
     val settings: StateFlow<AppSettings> = settingsRepo.settings.stateIn(
         scope = viewModelScope,
@@ -930,28 +931,69 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
             }
             runCatching {
                 val json = libraryRepo.exportJson(settingsRepo.current())
-                val folder = File(container.appContext.cacheDir, "exports").apply { mkdirs() }
-                val file = File(folder, "padanam-backup-${Format.exportStamp()}.json")
-                file.writeText(json)
-                val uri = FileProvider.getUriForFile(
-                    container.appContext,
-                    "${container.appContext.packageName}.files",
-                    file
+                shareJson(
+                    json = json,
+                    filePrefix = "padanam-backup",
+                    subject = "Padanam library backup",
+                    chooserTitle = "Export Padanam backup"
                 )
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "application/json"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_SUBJECT, "Padanam library backup")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                val chooser = Intent.createChooser(send, "Export Padanam backup")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                container.appContext.startActivity(chooser)
             }.onFailure {
                 emit(UiEvent(it.message ?: "Couldn't build the export.", error = true))
             }
         }
     }
+
+    /** Shares a deck-only backup; the library and profile are not included. */
+    fun exportDeck() {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!isAdmin()) {
+                emit(UiEvent("Only the administrator can export deck progress.", error = true))
+                return@launch
+            }
+            runCatching {
+                val json = deckRepo.exportBackup()
+                shareJson(
+                    json = json,
+                    filePrefix = "padanam-decks",
+                    subject = "Padanam deck backup",
+                    chooserTitle = "Export Padanam decks"
+                )
+            }.onFailure {
+                emit(UiEvent(it.message ?: "Couldn't build the deck export.", error = true))
+            }
+        }
+    }
+
+    private fun shareJson(
+        json: String,
+        filePrefix: String,
+        subject: String,
+        chooserTitle: String
+    ) {
+        val folder = File(container.appContext.cacheDir, "exports").apply { mkdirs() }
+        val file = File(folder, "$filePrefix-${Format.exportStamp()}.json")
+        file.writeText(json)
+        val uri = FileProvider.getUriForFile(
+            container.appContext,
+            "${container.appContext.packageName}.files",
+            file
+        )
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(send, chooserTitle)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        container.appContext.startActivity(chooser)
+    }
+
+    private fun readDocument(uri: Uri): String =
+        container.appContext.contentResolver.openInputStream(uri)
+            ?.bufferedReader()
+            ?.use { it.readText() }
+            ?: error("Couldn't open the selected file.")
 
     /**
      * Restores a web backup or an older Android export. The file replaces the
@@ -971,13 +1013,15 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
             }
             _backupOp.value = OperationState(busy = true, message = "Reading backup…")
             runCatching {
-                val text = container.appContext.contentResolver.openInputStream(uri)
-                    ?.bufferedReader()
-                    ?.use { it.readText() }
-                    ?: error("Couldn't open the selected file.")
+                val text = readDocument(uri)
                 if (text.isBlank()) error("That file is empty.")
                 val backup = WebBackup.decode(text)
-                    ?: error("That file is not a Padanam backup.")
+                if (backup == null) {
+                    if (WebBackup.decodeDeck(text) != null) {
+                        error("That is a deck backup. Use Import deck backup instead.")
+                    }
+                    error("That file is not a Padanam backup.")
+                }
 
                 libraryRepo.replaceWith(backup)
 
@@ -1011,6 +1055,47 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
                 syncInBackground()
             }.onFailure {
                 val message = it.message ?: "Couldn't import that backup."
+                _backupOp.value = OperationState(message = message, success = false)
+                emit(UiEvent(message, error = true))
+            }
+        }
+    }
+
+    /**
+     * Restores a deck-only backup: learned cards and the saved round. The
+     * library, attempts and profile stay exactly as they are.
+     */
+    fun importDeck(uri: Uri) {
+        if (_backupOp.value.busy) return
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!isAdmin()) {
+                val message = "Only the administrator can import a deck backup."
+                _backupOp.value = OperationState(message = message, success = false)
+                emit(UiEvent(message, error = true))
+                return@launch
+            }
+            _backupOp.value = OperationState(busy = true, message = "Reading deck backup…")
+            runCatching {
+                val text = readDocument(uri)
+                if (text.isBlank()) error("That file is empty.")
+                val backup = WebBackup.decodeDeck(text)
+                if (backup == null) {
+                    if (WebBackup.decode(text) != null) {
+                        error("That is a library backup. Use Import backup instead.")
+                    }
+                    error("That file is not a Padanam deck backup.")
+                }
+                deckRepo.importBackup(backup)
+                backup
+            }.onSuccess { backup ->
+                val message = "Restored ${backup.progress.size} " +
+                    (if (backup.progress.size == 1) "deck card" else "deck cards") +
+                    (if (backup.session != null) " and the current round." else ".")
+                _backupOp.value = OperationState(message = message, success = true)
+                emit(UiEvent(message))
+                syncInBackground()
+            }.onFailure {
+                val message = it.message ?: "Couldn't import that deck backup."
                 _backupOp.value = OperationState(message = message, success = false)
                 emit(UiEvent(message, error = true))
             }

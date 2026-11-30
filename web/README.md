@@ -171,14 +171,15 @@ npx wrangler pages dev web
 | Study assigned sets, practice and mock tests | yes | yes |
 | Progress, profile and attempts | yes | own attempts |
 | Scan papers, add/edit sets and questions | yes | no |
-| Export/import a backup, replace the cloud copy | yes | no |
+| Export/import library or deck backups, replace the cloud copy | yes | no |
 | Create accounts, reset learner passwords and assign libraries | yes | no |
 | Appearance and account settings | yes | yes |
 
 There are deliberately **no delete or data-reset buttons** anywhere in the app:
 no delete set, delete question, clear attempts, reset data or reset cloud. A
 learner password reset is the only reset action, and it is administrator-only.
-A backup import is the only replace operation, and it is also administrator-only.
+A backup import is the only replace operation, and library and deck backups are
+both administrator-only.
 
 ## Libraries and assignment
 
@@ -224,8 +225,10 @@ are created on the first request:
   scanned deck cards.
 
 Normal sync pulls, merges by id and timestamp, then pushes upserts. An admin
-backup import replaces the cloud copy authoritatively. The service worker
-bypasses `/api/*`, so account and sync requests always reach the network.
+library backup import replaces the cloud copy authoritatively. Deck backups are
+separate files: they restore learned card state and the current round without
+touching the library, attempts or profile. The service worker bypasses `/api/*`,
+so account and sync requests always reach the network.
 
 ## What it does
 

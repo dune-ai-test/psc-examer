@@ -148,6 +148,17 @@ class DeckRepository(
     }
 
     suspend fun clearRound() = sessionStore.clear()
+
+    /** Deck-only backup file with learned cards and the round saved on this phone. */
+    suspend fun exportBackup(): String =
+        WebBackup.encodeDeck(dao.deckProgressOnce(), sessionStore.session.first())
+
+    /** Replaces deck progress and the current round; the library is untouched. */
+    suspend fun importBackup(backup: DeckBackup) {
+        dao.replaceDeckProgress(backup.progress.map { it.copy(synced = false) })
+        val session = backup.session
+        if (session == null) sessionStore.clear() else sessionStore.save(session)
+    }
 }
 
 private fun DeckProgressEntity.toSnapshot(): DeckProgressSnapshot = DeckProgressSnapshot(
