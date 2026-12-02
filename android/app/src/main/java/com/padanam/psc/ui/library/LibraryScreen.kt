@@ -2,6 +2,7 @@ package com.padanam.psc.ui.library
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +13,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -30,7 +33,6 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,9 +46,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.padanam.psc.data.model.DeckOverview
 import com.padanam.psc.data.model.SetSummary
@@ -139,6 +144,7 @@ fun LibraryScreen(
         matchesQuery && matchesFilter && matchesSubject && matchesTopic
     }
 
+    val searching = query.isNotBlank()
     val week = filtered.filter {
         System.currentTimeMillis() - it.createdAt < 7L * 24 * 60 * 60 * 1000
     }
@@ -225,7 +231,7 @@ fun LibraryScreen(
                 }
             }
 
-            if (deckOverview.cards > 0) {
+            if (!searching && deckOverview.cards > 0) {
                 item {
                     DeckLibraryEntry(
                         overview = deckOverview,
@@ -301,7 +307,7 @@ fun LibraryScreen(
                 }
             }
 
-            if (canScan) {
+            if (!searching && canScan) {
                 item {
                     ScanCard(
                         setCount = sets.size,
@@ -441,102 +447,130 @@ fun LibraryScreen(
 
     if (createOpen) {
         val effectiveMainTopic = newMainTopic.ifBlank { Topics.infer(newTitle, newSubject) }
-        AlertDialog(
+        Dialog(
             onDismissRequest = { createOpen = false },
-            containerColor = SurfaceWhite,
-            shape = RoundedCornerShape(24.dp),
-            title = {
-                Text("New question set", style = AppType.Question, color = Navy)
-            },
-            text = {
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) { detectTapGestures { createOpen = false } }
+                    .safeDrawingPadding()
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 Column(
                     modifier = Modifier
-                        .heightIn(max = 430.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth()
+                        .heightIn(max = 560.dp)
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(SurfaceWhite)
                 ) {
-                    AppTextField(
-                        label = "Set name",
-                        value = newTitle,
-                        onValueChange = { newTitle = it },
-                        placeholder = "e.g. Kerala history"
-                    )
-                    AppTextField(
-                        label = "Malayalam name",
-                        value = newTitleMl,
-                        onValueChange = { newTitleMl = it },
-                        placeholder = "Optional"
-                    )
-                    AppTextField(
-                        label = "Subject",
-                        value = newSubject,
-                        onValueChange = { newSubject = it },
-                        placeholder = "General"
-                    )
-                    TopicEditor(
-                        mainTopic = effectiveMainTopic,
-                        onMainTopicChange = { newMainTopic = it },
-                        subTopic = newSubTopic,
-                        onSubTopicChange = { newSubTopic = it },
-                        suggestions = subTopicSuggestions,
-                        onSuggest = {
-                            if (newTitle.isNotBlank() && !suggestingTopic) {
-                                suggestingTopic = true
-                                scope.launch {
-                                    val suggestion = appVm.suggestTopics(
-                                        title = newTitle,
-                                        subject = newSubject,
-                                        subTopic = newSubTopic,
-                                        samples = emptyList()
-                                    )
-                                    newMainTopic = suggestion.mainTopic
-                                    newSubTopic = suggestion.subTopic
-                                    suggestingTopic = false
-                                }
-                            }
-                        },
-                        suggesting = suggestingTopic,
-                        suggestEnabled = newTitle.isNotBlank(),
-                        hint = "The main topic is fixed. A blank subtopic defaults to the set name."
-                    )
                     Text(
-                        "The set starts empty. Add questions from its detail screen.",
-                        style = AppType.BodyTiny,
-                        color = InkMuted
+                        "New question set",
+                        style = AppType.Question,
+                        color = Navy,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp)
                     )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        appVm.createSet(
-                            newTitle,
-                            newTitleMl,
-                            newSubject,
-                            effectiveMainTopic,
-                            newSubTopic
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AppTextField(
+                            label = "Set name",
+                            value = newTitle,
+                            onValueChange = { newTitle = it },
+                            placeholder = "e.g. Kerala history"
                         )
-                        createOpen = false
-                        newTitle = ""
-                        newTitleMl = ""
-                        newSubject = "General"
-                        newMainTopic = ""
-                        newSubTopic = ""
-                    },
-                    enabled = newTitle.isNotBlank()
-                ) {
-                    Text(
-                        "Create",
-                        color = if (newTitle.isNotBlank()) Indigo else InkMuted
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { createOpen = false }) {
-                    Text("Cancel", color = Navy)
+                        AppTextField(
+                            label = "Malayalam name",
+                            value = newTitleMl,
+                            onValueChange = { newTitleMl = it },
+                            placeholder = "Optional"
+                        )
+                        AppTextField(
+                            label = "Subject",
+                            value = newSubject,
+                            onValueChange = { newSubject = it },
+                            placeholder = "General"
+                        )
+                        TopicEditor(
+                            mainTopic = effectiveMainTopic,
+                            onMainTopicChange = { newMainTopic = it },
+                            subTopic = newSubTopic,
+                            onSubTopicChange = { newSubTopic = it },
+                            suggestions = subTopicSuggestions,
+                            onSuggest = {
+                                if (newTitle.isNotBlank() && !suggestingTopic) {
+                                    suggestingTopic = true
+                                    scope.launch {
+                                        val suggestion = appVm.suggestTopics(
+                                            title = newTitle,
+                                            subject = newSubject,
+                                            subTopic = newSubTopic,
+                                            samples = emptyList()
+                                        )
+                                        newMainTopic = suggestion.mainTopic
+                                        newSubTopic = suggestion.subTopic
+                                        suggestingTopic = false
+                                    }
+                                }
+                            },
+                            suggesting = suggestingTopic,
+                            suggestEnabled = newTitle.isNotBlank(),
+                            hint = "The main topic is fixed. A blank subtopic defaults to the set name."
+                        )
+                        Text(
+                            "The set starts empty. Add questions from its detail screen.",
+                            style = AppType.BodyTiny,
+                            color = InkMuted
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 12.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { createOpen = false }) {
+                            Text("Cancel", color = Navy)
+                        }
+                        TextButton(
+                            onClick = {
+                                appVm.createSet(
+                                    newTitle,
+                                    newTitleMl,
+                                    newSubject,
+                                    effectiveMainTopic,
+                                    newSubTopic
+                                )
+                                createOpen = false
+                                newTitle = ""
+                                newTitleMl = ""
+                                newSubject = "General"
+                                newMainTopic = ""
+                                newSubTopic = ""
+                            },
+                            enabled = newTitle.isNotBlank()
+                        ) {
+                            Text(
+                                "Create",
+                                color = if (newTitle.isNotBlank()) Indigo else InkMuted
+                            )
+                        }
+                    }
                 }
             }
-        )
+        }
     }
 }
 
