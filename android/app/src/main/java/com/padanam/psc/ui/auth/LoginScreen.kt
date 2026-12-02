@@ -247,7 +247,8 @@ fun LoginScreen(
                 item {
                     InfoNote(
                         text = "After you sign in, this account is added to the switcher. " +
-                            "Open Profile → Accounts to move between saved logins.",
+                            "Switching does not sync; tap Sync now to load the selected " +
+                            "account's library.",
                         icon = Icons.Rounded.Lock
                     )
                 }

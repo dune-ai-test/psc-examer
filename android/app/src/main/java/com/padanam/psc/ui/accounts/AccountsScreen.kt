@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -40,6 +41,7 @@ import com.padanam.psc.data.auth.AuthSession
 import com.padanam.psc.ui.AppViewModel
 import com.padanam.psc.ui.components.Avatar
 import com.padanam.psc.ui.components.InfoNote
+import com.padanam.psc.ui.components.LightButton
 import com.padanam.psc.ui.components.PrimaryButton
 import com.padanam.psc.ui.components.SectionHeading
 import com.padanam.psc.ui.components.TopBar
@@ -162,6 +164,7 @@ fun AccountsScreen(
     val sessions by appVm.savedSessions.collectAsStateWithLifecycle()
     val active by appVm.session.collectAsStateWithLifecycle()
     val busy by appVm.accountBusy.collectAsStateWithLifecycle()
+    val syncOp by appVm.syncOp.collectAsStateWithLifecycle()
 
     var pendingRemove by remember { mutableStateOf<AuthSession?>(null) }
     val removeTarget = pendingRemove
@@ -221,7 +224,8 @@ fun AccountsScreen(
                     )
                     Text(
                         "Every login saved on this phone opens without a password. " +
-                            "Switching also changes the library shown in the app.",
+                            "Switching changes the library shown in the app; it never " +
+                            "starts a sync by itself.",
                         style = AppType.BodySmall,
                         color = InkMuted
                     )
@@ -254,12 +258,24 @@ fun AccountsScreen(
             }
 
             item {
-                PrimaryButton(
-                    text = "Add another account",
-                    onClick = onAddAccount,
-                    icon = Icons.Rounded.PersonAdd,
-                    enabled = !busy
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PrimaryButton(
+                        text = "Add another account",
+                        onClick = onAddAccount,
+                        icon = Icons.Rounded.PersonAdd,
+                        enabled = !busy
+                    )
+                    LightButton(
+                        text = if (syncOp.busy) "Syncing…" else "Sync this account",
+                        onClick = {
+                            if (!busy && !syncOp.busy) appVm.syncNow()
+                        },
+                        icon = Icons.Rounded.Sync,
+                        container = IndigoSoft,
+                        tint = Indigo,
+                        height = 46.dp
+                    )
+                }
             }
 
             item {
@@ -300,15 +316,15 @@ fun AccountsScreen(
                         Text("How switching works", style = AppType.SectionTitle, color = Navy)
                     }
                     Text(
-                        "Before switching, your current account is synced so scans and edits " +
-                            "are not lost. If you are offline with unsaved changes the app asks " +
-                            "you to reconnect first.",
+                        "Switching never uploads or downloads on its own. If the current " +
+                            "account has unsaved changes, the app asks you to tap Sync now " +
+                            "before switching.",
                         style = AppType.BodySmall,
                         color = InkMuted
                     )
                     Text(
-                        "Only one library is kept on the phone at a time. After a switch the " +
-                            "chosen account's sets download from your Padanam site.",
+                        "Only one library is kept on the phone at a time. After a switch, " +
+                            "tap Sync now on this screen to download the chosen account's sets.",
                         style = AppType.BodySmall,
                         color = InkMuted
                     )

@@ -7,7 +7,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.padanam.psc.AppContainer
-import com.padanam.psc.data.auth.AuthSession
 import com.padanam.psc.data.local.AttemptEntity
 import com.padanam.psc.data.local.QuestionEntity
 import com.padanam.psc.data.model.ActiveExam
@@ -260,18 +259,6 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
                     settingsRepo.setAccountId(next.user.id)
                     val nextBase = next.serverUrl.ifBlank { base }
                     if (nextBase.isNotBlank()) settingsRepo.updateServerUrl(nextBase)
-                    if (nextBase.isNotBlank() &&
-                        runCatching { container.networkMonitor.online.first() }.getOrDefault(false)
-                    ) {
-                        val outcome = syncMutex.withLock {
-                            container.cloudSyncRepository.sync(
-                                nextBase,
-                                next,
-                                settingsRepo.current()
-                            )
-                        }
-                        if (outcome.ok) settingsRepo.markSynced(outcome.message)
-                    }
                 }
                 /* A network failure keeps the cached session so the app still
                    works offline. The next sync will surface a 401. */
@@ -303,37 +290,26 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
             _authError.value = ""
             try {
                 val result = container.serverApi.login(base, username, password)
+                var switchedAccount = false
                 syncMutex.withLock {
                     val previous = container.authRepository.current()
                     val lastAccount = settingsRepo.current().lastAccountId
                     if (previous != null && previous.user.id != result.user.id) {
-                        /* Adding an account must not throw away the work of the
-                           account that is still open. Login is online-only, so the
-                           sync below normally succeeds. */
-                        val pending = dao.pendingChangeCount()
-                        val currentSettings = settingsRepo.current()
-                        val unsynced = pending > 0 ||
-                            (currentSettings.profileUpdatedAt > 0L &&
-                                currentSettings.profileUpdatedAt > currentSettings.lastSyncAt)
-                        val previousBase = currentSettings.serverUrl.ifBlank { previous.serverUrl }
-                        if (previousBase.isNotBlank()) {
-                            val outcome = container.cloudSyncRepository.sync(
-                                previousBase,
-                                previous,
-                                currentSettings
-                            )
-                            if (outcome.ok) {
-                                settingsRepo.markSynced(outcome.message)
-                            } else if (unsynced) {
-                                _authError.value = "Couldn't save the current account's changes. " +
-                                    outcome.message
-                                return@launch
-                            }
+                        /* Adding an account changes the active workspace. Never
+                           sync automatically here: if the current account still
+                           has unsynced work, ask for an explicit Sync now. */
+                        val unsynced = unsyncedWorkMessage()
+                        if (unsynced != null) {
+                            _authError.value = "$unsynced Go back and tap Sync now " +
+                                "before adding another account."
+                            return@launch
                         }
                         resetLocalWorkspace()
+                        switchedAccount = true
                     } else if (lastAccount.isNotBlank() && lastAccount != result.user.id) {
                         /* Never let one account see another account's cached library. */
                         resetLocalWorkspace()
+                        switchedAccount = true
                     }
                     settingsRepo.updateServerUrl(base)
                     settingsRepo.setAccountId(result.user.id)
@@ -341,8 +317,17 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
                     container.authRepository.save(result.token, result.user, result.expiresAt, base)
                 }
                 _authError.value = ""
-                emit(UiEvent("Signed in as ${result.user.label}."))
-                syncInBackground()
+                if (switchedAccount) {
+                    emit(
+                        UiEvent(
+                            "Signed in as ${result.user.label}. Tap Sync now to load " +
+                                "this account's library."
+                        )
+                    )
+                } else {
+                    emit(UiEvent("Signed in as ${result.user.label}."))
+                    syncInBackground()
+                }
             } catch (error: ServerException) {
                 _authError.value = error.message ?: "Sign-in failed."
             } catch (error: Exception) {
@@ -355,8 +340,9 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
 
     /**
      * Switches to an account that is already saved on this phone. No password
-     * is asked again; the current account is synced first so local work is not
-     * lost, then Room is refilled from the target account's workspace.
+     * is asked again. Switching never syncs on its own: unsynced work blocks
+     * the switch until the learner taps Sync now, and the target library loads
+     * only from a later manual sync.
      */
     fun switchAccount(key: String) {
         if (_accountBusy.value) return
@@ -396,7 +382,7 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
                     container.networkMonitor.online.first()
                 }.getOrDefault(true)
                 val awayProblem = if (current != null) {
-                    prepareSwitchAway(current, onlineNow)
+                    switchAwayProblem(onlineNow)
                 } else {
                     null
                 }
@@ -429,7 +415,6 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
                     }
                 }
 
-                var outcome: SyncOutcome? = null
                 syncMutex.withLock {
                     resetLocalWorkspace()
                     settingsRepo.updateServerUrl(base)
@@ -441,28 +426,18 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
                     )
                     settingsRepo.setAccountId(chosen.user.id)
                     settingsRepo.clearLegacySecrets()
-                    if (onlineNow) {
-                        _syncOp.value = OperationState(
-                            busy = true,
-                            message = "Loading ${chosen.user.label}'s library…"
-                        )
-                        outcome = container.cloudSyncRepository.sync(
-                            base,
-                            chosen,
-                            settingsRepo.current()
-                        )
-                    }
                 }
                 emit(
                     UiEvent(
                         if (onlineNow) {
-                            "Switched to ${chosen.user.label}."
+                            "Switched to ${chosen.user.label}. Tap Sync now to load " +
+                                "this account's library."
                         } else {
-                            "Switched to ${chosen.user.label}. The library downloads when you're online."
+                            "Switched to ${chosen.user.label}. Connect and tap Sync now " +
+                                "to load this account's library."
                         }
                     )
                 )
-                outcome?.let { reportSync(it, silentSuccess = true) }
                 if (onlineNow) runCatching { refreshRemoteDecks() }
             } catch (error: Exception) {
                 emit(UiEvent(error.message ?: "Couldn't switch accounts.", error = true))
@@ -473,53 +448,32 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /**
-     * Pushes the current account before its cache is cleared. Returns a message
-     * when the switch must be blocked, or null when it is safe to continue.
+     * Blocks an account change while the current account still has local work.
+     * Switching never syncs on its own, so resetting the cache would drop those
+     * changes. The learner must press Sync now and switch again.
      */
-    private suspend fun prepareSwitchAway(current: AuthSession, onlineNow: Boolean): String? {
+    private suspend fun switchAwayProblem(onlineNow: Boolean): String? {
+        val unsynced = unsyncedWorkMessage() ?: return null
         val settings = settingsRepo.current()
-        val currentBase = current.serverUrl.ifBlank { settings.serverUrl }
+        val action = when {
+            settings.serverUrl.isBlank() ->
+                "Add the Padanam site address, then tap Sync now before switching."
+            !onlineNow -> "Connect to the internet, then tap Sync now before switching."
+            else -> "Tap Sync now on this screen, in Profile or Settings, before switching."
+        }
+        return "$unsynced $action"
+    }
+
+    /** One sentence describing local work that has not reached the server. */
+    private suspend fun unsyncedWorkMessage(): String? {
         val pending = dao.pendingChangeCount()
+        if (pending > 0) {
+            return "You have $pending unsaved ${if (pending == 1) "change" else "changes"}."
+        }
+        val settings = settingsRepo.current()
         val profilePending = settings.profileUpdatedAt > 0L &&
             settings.profileUpdatedAt > settings.lastSyncAt
-        val unsynced = pending > 0 || profilePending
-        if (currentBase.isBlank()) {
-            return if (unsynced) {
-                "Add the Padanam site address so your latest changes can sync before switching."
-            } else {
-                null
-            }
-        }
-        if (!onlineNow) {
-            return if (unsynced) {
-                if (pending > 0) {
-                    "You have $pending unsaved ${if (pending == 1) "change" else "changes"}. " +
-                        "Connect to the internet before switching so they aren't lost."
-                } else {
-                    "Your profile has unsaved changes. Connect to the internet before " +
-                        "switching so they aren't lost."
-                }
-            } else {
-                null
-            }
-        }
-        val outcome = syncMutex.withLock {
-            container.cloudSyncRepository.sync(
-                currentBase,
-                current,
-                settings
-            )
-        }
-        if (outcome.ok) {
-            settingsRepo.markSynced(outcome.message)
-            return null
-        }
-        return if (unsynced) {
-            "Couldn't save your latest changes. ${outcome.message}"
-        } else {
-            emit(UiEvent("Couldn't sync before switching. ${outcome.message}"))
-            null
-        }
+        return if (profilePending) "Your profile has unsaved changes." else null
     }
 
     /** Removes one non-active saved login without touching the open library. */
@@ -566,16 +520,12 @@ class AppViewModel(private val container: AppContainer) : ViewModel() {
                 emit(
                     UiEvent(
                         "Signed out of ${current?.user?.label ?: "the account"}. " +
-                            "Switched to ${next.user.label}."
+                            "Switched to ${next.user.label}. Tap Sync now to load " +
+                            "this account's library."
                     )
                 )
                 val nextBase = next.serverUrl.ifBlank { base }
                 if (nextBase.isNotBlank()) settingsRepo.updateServerUrl(nextBase)
-                if (nextBase.isNotBlank() &&
-                    runCatching { container.networkMonitor.online.first() }.getOrDefault(false)
-                ) {
-                    syncNow(silent = true)
-                }
             } else {
                 emit(UiEvent("Signed out. This device's library was cleared."))
             }
