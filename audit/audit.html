@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Padanam Android UI/UX Audit — 2 December 2026</title>
+<meta name="description" content="Severity-ranked UI/UX audit of the Padanam Android app (v1.5.0, versionCode 15). Three High, seven Medium and fourteen Low findings with reproduction steps and evidence.">
+<style>
+  :root {
+    --ink: #111827;
+    --muted: #5b6472;
+    --line: #e2e8f0;
+    --line-strong: #cbd5e1;
+    --paper: #ffffff;
+    --bg: #edf1f7;
+    --navy: #0b1533;
+    --indigo: #4f46e5;
+    --indigo-soft: #eef2ff;
+    --high: #b42318;
+    --high-bg: #fef3f2;
+    --high-line: #fecdca;
+    --medium: #b54708;
+    --medium-bg: #fffaeb;
+    --medium-line: #fedf89;
+    --low: #175cd3;
+    --low-bg: #eff8ff;
+    --low-line: #b2ddff;
+    --shadow: 0 24px 60px rgba(15, 23, 42, 0.12);
+  }
+
+  * { box-sizing: border-box; }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    background:
+      radial-gradient(circle at 12% 0%, rgba(79, 70, 229, 0.10), transparent 30%),
+      var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.66;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  a { color: var(--indigo); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .page {
+    max-width: 1040px;
+    margin: 32px auto;
+    background: var(--paper);
+    border-radius: 24px;
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+
+  .cover {
+    position: relative;
+    overflow: hidden;
+    padding: 56px 64px 44px;
+    color: #fff;
+    background:
+      radial-gradient(120% 150% at 100% 0%, #363183 0%, #1a245c 42%, #0a112b 100%);
+  }
+
+  .cover::after {
+    content: "";
+    position: absolute;
+    right: -120px;
+    top: -170px;
+    width: 430px;
+    height: 430px;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 42px rgba(255, 255, 255, 0.035),
+      0 0 0 94px rgba(255, 255, 255, 0.025);
+    pointer-events: none;
+  }
+
+  .cover-top {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .brand {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.22em;
+  }
+
+  .kicker {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #c7d2fe;
+  }
+
+  .cover h1 {
+    position: relative;
+    z-index: 1;
+    max-width: 780px;
+    margin: 46px 0 18px;
+    font-size: clamp(38px, 6vw, 62px);
+    line-height: 1.02;
+    letter-spacing: -0.045em;
+    font-weight: 750;
+  }
+
+  .cover .dek {
+    position: relative;
+    z-index: 1;
+    max-width: 700px;
+    margin: 0;
+    color: #dbe4ff;
+    font-size: 18px;
+    line-height: 1.58;
+  }
+
+  .meta-grid {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 28px;
+    margin-top: 38px;
+    padding-top: 24px;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .meta-item span {
+    display: block;
+    margin-bottom: 4px;
+    color: #9fb0dd;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  .meta-item strong {
+    display: block;
+    color: #f8fafc;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.45;
+  }
+
+  .stats {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 32px;
+  }
+
+  .stat {
+    padding: 15px 18px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.065);
+  }
+
+  .stat b {
+    display: block;
+    font-size: 28px;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+
+  .stat span {
+    display: block;
+    margin-top: 7px;
+    color: #c7d2fe;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .stat-high b { color: #fda29b; }
+  .stat-medium b { color: #fec84b; }
+  .stat-low b { color: #84caff; }
+
+  .verdict {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    margin-top: 26px;
+    color: #dbe4ff;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .verdict::before {
+    content: "";
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    margin-top: 6px;
+    border-radius: 50%;
+    background: #6ee7b7;
+    box-shadow: 0 0 0 4px rgba(110, 231, 183, 0.14);
+  }
+
+  .content {
+    padding: 18px 64px 54px;
+  }
+
+  .doc-section,
+  .severity-section {
+    scroll-margin-top: 22px;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 42px 0 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .section-head h2 {
+    margin: 0;
+    font-size: 30px;
+    line-height: 1.12;
+    letter-spacing: -0.035em;
+  }
+
+  .section-count {
+    flex: 0 0 auto;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  .count-high { color: var(--high); background: var(--high-bg); border: 1px solid var(--high-line); }
+  .count-medium { color: var(--medium); background: var(--medium-bg); border: 1px solid var(--medium-line); }
+  .count-low { color: var(--low); background: var(--low-bg); border: 1px solid var(--low-line); }
+
+  .severity-high .section-head h2 { color: var(--high); }
+  .severity-medium .section-head h2 { color: var(--medium); }
+  .severity-low .section-head h2 { color: var(--low); }
+
+  .lead {
+    color: #334155;
+    font-size: 17px;
+    line-height: 1.7;
+  }
+
+  .doc-section > p,
+  .severity-section > p {
+    margin: 0 0 12px;
+  }
+
+  .finding {
+    margin: 0 0 18px;
+    padding: 21px 24px 19px;
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--indigo);
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  }
+
+  .finding.high { border-left-color: var(--high); }
+  .finding.medium { border-left-color: var(--medium); }
+  .finding.low { border-left-color: var(--low); }
+
+  .finding-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    margin-bottom: 12px;
+  }
+
+  .finding h3 {
+    margin: 0;
+    font-size: 19px;
+    line-height: 1.35;
+    letter-spacing: -0.018em;
+  }
+
+  .tag {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .tag-high { color: var(--high); background: var(--high-bg); border: 1px solid var(--high-line); }
+  .tag-medium { color: var(--medium); background: var(--medium-bg); border: 1px solid var(--medium-line); }
+  .tag-low { color: var(--low); background: var(--low-bg); border: 1px solid var(--low-line); }
+
+  .finding p {
+    margin: 0 0 9px;
+  }
+
+  .finding p:last-child {
+    margin-bottom: 0;
+  }
+
+  .field > strong:first-child {
+    color: #334155;
+  }
+
+  .field-screen > strong:first-child { color: var(--indigo); }
+  .field-repro > strong:first-child { color: #0f766e; }
+  .field-why > strong:first-child { color: #9a3412; }
+  .field-what > strong:first-child { color: #7c3aed; }
+
+  .evidence {
+    margin-top: 11px !important;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #f8fafc;
+    color: #475569;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .evidence > strong:first-child {
+    color: #334155;
+  }
+
+  .result-line {
+    margin-top: 4px !important;
+    padding: 12px 15px;
+    border: 1px solid #c7d2fe;
+    border-radius: 10px;
+    background: #eef2ff;
+    color: #3730a3;
+  }
+
+  code {
+    padding: 1px 5px;
+    border: 1px solid #e0e7ff;
+    border-radius: 5px;
+    background: #eef2ff;
+    color: #3730a3;
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    font-size: 0.88em;
+    overflow-wrap: anywhere;
+  }
+
+  .evidence code {
+    border-color: #e2e8f0;
+    background: #fff;
+    color: #334155;
+    font-size: 0.9em;
+  }
+
+  .table-wrap {
+    margin: 18px 0;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  th,
+  td {
+    padding: 10px 14px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--line);
+  }
+
+  th {
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  tr:last-child td {
+    border-bottom: 0;
+  }
+
+  ul {
+    margin: 10px 0 14px;
+    padding-left: 21px;
+  }
+
+  li {
+    margin: 5px 0;
+  }
+
+  ul.toc {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px 26px;
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  ul.toc li {
+    margin: 0;
+    padding: 7px 0;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  ul.toc a {
+    font-weight: 650;
+  }
+
+  ul.toc a::before {
+    content: "→";
+    margin-right: 8px;
+    color: #a5b4fc;
+    font-weight: 500;
+  }
+
+  .doc-list li {
+    margin: 7px 0;
+  }
+
+  .doc-footer {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 22px 64px 28px;
+    border-top: 1px solid var(--line);
+    background: #fbfcfe;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .doc-footer strong {
+    color: #334155;
+  }
+
+  .back-to-top {
+    flex: 0 0 auto;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 760px) {
+    .page {
+      margin: 0;
+      border-radius: 0;
+    }
+
+    .cover {
+      padding: 36px 24px 32px;
+    }
+
+    .cover h1 {
+      margin-top: 36px;
+    }
+
+    .cover .dek {
+      font-size: 16px;
+    }
+
+    .meta-grid,
+    .stats {
+      grid-template-columns: 1fr;
+    }
+
+    .content {
+      padding: 16px 22px 38px;
+    }
+
+    .section-head h2 {
+      font-size: 26px;
+    }
+
+    .finding {
+      padding: 18px 17px 16px;
+    }
+
+    .finding h3 {
+      font-size: 17px;
+    }
+
+    .doc-footer {
+      display: block;
+      padding: 20px 22px 26px;
+    }
+
+    .back-to-top {
+      display: inline-block;
+      margin-top: 12px;
+    }
+
+    ul.toc {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media print {
+    body {
+      background: #fff;
+    }
+
+    .page {
+      max-width: none;
+      margin: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    .cover {
+      padding: 32px 40px;
+    }
+
+    .content {
+      padding: 0 40px 28px;
+    }
+
+    .doc-footer {
+      padding: 18px 40px;
+    }
+
+    .finding {
+      break-inside: avoid;
+      box-shadow: none;
+    }
+
+    .section-head {
+      break-after: avoid;
+    }
+
+    .back-to-top {
+      display: none;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+  }
+</style>
+</head>
+<body id="top">
+  <div class="page">
+    <header class="cover">
+      <div class="cover-top">
+        <span class="brand">PADANAM</span>
+        <span class="kicker">Android UI/UX audit · 2 December 2026</span>
+      </div>
+      <h1>Padanam Android<br>UI/UX Audit</h1>
+      <p class="dek">A severity-ranked review of the installed Padanam Android app: 24 findings across layout, navigation, accessibility, copy, and interaction feedback.</p>
+
+      <div class="meta-grid">
+        <div class="meta-item"><span>Build</span><strong>com.padanam.psc · v1.5.0 · versionCode 15</strong></div>
+        <div class="meta-item"><span>Device</span><strong>Samsung SM-J610F · Android 10 · 720×1480 @ 280 dpi</strong></div>
+        <div class="meta-item"><span>Settings</span><strong>Font scale 1.1 · system night mode on</strong></div>
+        <div class="meta-item"><span>Coverage</span><strong>Admin + learner · EN/ML · dark/light · keyboard states</strong></div>
+      </div>
+
+      <div class="stats">
+        <div class="stat stat-high"><b>3</b><span>High findings</span></div>
+        <div class="stat stat-medium"><b>7</b><span>Medium findings</span></div>
+        <div class="stat stat-low"><b>14</b><span>Low findings</span></div>
+      </div>
+
+      <div class="verdict">No app crash, data loss, or unrecoverable block was found. No source code was changed; the app was left on Home, signed in as Administrator, with theme System, font scale 1.1, and camera permission restored.</div>
+    </header>
+
+    <main class="content">
+<section class="doc-section" id="how-to-read-this-report">
+<div class="section-head"><h2 id="how-to-read-this-report">How to read this report</h2></div><p class="lead">All evidence screenshots and UI XML dumps are under <code>C:\Users\Code\AppData\Local\Temp\padanam-ui\</code>. Filenames below are relative to that folder. Screenshots are 720×1480 unless noted. The floating four-square overlay at the top-centre of many screenshots is a Samsung/system overlay and is excluded from findings.</p>
+<p><strong>Severity key</strong></p>
+<div class="table-wrap"><table><thead><tr><th>Severity</th><th>Count</th><th>Meaning</th></tr></thead><tbody><tr><td>High</td><td>3</td><td>A primary action or piece of feedback is hidden during a core flow. Workarounds exist, but users can easily fail or think the screen is broken.</td></tr><tr><td>Medium</td><td>7</td><td>Significant friction, misleading information, or an accessibility/responsiveness problem.</td></tr><tr><td>Low</td><td>14</td><td>Copy, consistency, redundancy, or polish.</td></tr></tbody></table></div><p class="result-line"><strong>Result: 3 High, 7 Medium, 14 Low.</strong> No app crash, data loss, or unrecoverable block was found.</p>
+</section>
+<section class="doc-section" id="contents">
+<div class="section-head"><h2 id="contents">Contents</h2></div><ul class="toc"><li><a href="#high">High</a> — 3 findings</li><li><a href="#medium">Medium</a> — 7 findings</li><li><a href="#low">Low</a> — 14 findings</li><li><a href="#security-and-product-notes">Security and product notes</a></li><li><a href="#not-app-defects">Not app defects</a></li><li><a href="#restored-state">Restored state</a></li><li><a href="#suggested-first-fix-batch">Suggested first fix batch</a></li></ul>
+</section>
+<section class="severity-section severity-high" id="high">
+<div class="section-head"><h2 id="high">High</h2><span class="section-count count-high">3 findings</span></div><article class="finding high" id="h1-create-set-dialog-keyboard-hides-cancel-create"><div class="finding-head"><span class="tag tag-high">High</span><h3>H1 — Create-set dialog: keyboard hides Cancel/Create</h3></div>
+<p class="field field-screen"><strong>Screen:</strong> Library → <code>+</code> → “New question set”</p>
+<p class="field field-repro"><strong>Repro:</strong> Tap <strong>Set name</strong> and type. The keyboard opens over the dialog; the <strong>Cancel/Create</strong> row is pushed below the keyboard. Press the keyboard’s <strong>Done</strong> key and the actions return.</p>
+<p class="field field-why"><strong>Why it matters:</strong> The primary action disappears during the main input step. An admin can think the dialog is stuck or abandon a set they were creating.</p>
+<p class="evidence"><strong>Evidence:</strong> <code>21-create-dialog.png</code> (actions visible without keyboard), <code>22-create-keyboard.png</code> (keyboard open, actions hidden), <code>23-create-scrolled.png</code> (after Done; actions visible), <code>22-create-keyboard.xml</code>.</p>
+</article>
+<article class="finding high" id="h2-add-account-keyboard-hides-the-site-address-and-sign-in"><div class="finding-head"><span class="tag tag-high">High</span><h3>H2 — Add-account: keyboard hides the site address and Sign in</h3></div>
+<p class="field field-screen"><strong>Screen:</strong> Settings → Switch account → Add another account</p>
+<p class="field field-repro"><strong>Repro:</strong> Tap <strong>Username</strong> or <strong>Password</strong>. The keyboard covers everything from “PADANAM SITE ADDRESS” downward; the site-address field and <strong>Sign in</strong> button are hidden. Press <strong>Done</strong> to reveal them.</p>
+<p class="field field-why"><strong>Why it matters:</strong> The user cannot verify which server they are signing into or submit the form while typing.</p>
+<p class="evidence"><strong>Evidence:</strong> <code>68-add-account.png</code> (full form), <code>70-add-account-keyboard.png</code> (keyboard open; Sign in hidden), <code>70-add-account-keyboard.xml</code>.</p>
+</article>
+<article class="finding high" id="h3-library-search-feedback-results-are-buried-under-promos-and-keyboard"><div class="finding-head"><span class="tag tag-high">High</span><h3>H3 — Library search: feedback/results are buried under promos and keyboard</h3></div>
+<p class="field field-screen"><strong>Screen:</strong> Library → search</p>
+<p class="field field-repro"><strong>Repro:</strong> Type <code>zzzz</code> with the keyboard open. The screen still shows the two promo cards; there is no “No sets match” feedback. Dismiss the keyboard and the message appears below the promos. With a valid query such as <code>kerala</code>, the results also start below the “Swipe decks” and “AI capture” cards.</p>
+<p class="field field-why"><strong>Why it matters:</strong> Search feels broken until the keyboard is dismissed, and the first screen after typing is promotional content rather than the answer.</p>
+<p class="evidence"><strong>Evidence:</strong> <code>103-search-empty.png</code> (query + keyboard, no feedback), <code>104-search-empty-nokb.png</code> (keyboard dismissed, “No sets match” below promos), <code>19-search-results-nokb.png</code> (valid results below promos), <code>103</code>/<code>104</code> XML.</p>
+</article>
+</section>
+<section class="severity-section severity-medium" id="medium">
+<div class="section-head"><h2 id="medium">Medium</h2><span class="section-count count-medium">7 findings</span></div><article class="finding medium" id="m1-floating-tab-bar-covers-page-content"><div class="finding-head"><span class="tag tag-medium">Medium</span><h3>M1 — Floating tab bar covers page content</h3></div>
+<p><strong>Screens:</strong> Home, Library, Progress, Profile</p>
+<p class="field field-repro"><strong>Repro:</strong> Stop mid-scroll on any main tab. Rows and labels sit under the translucent pill; at 1.3× font it is worse.</p>
+<p class="field field-why"><strong>Why it matters:</strong> Text is obscured, content shows through the bar, and taps near the bottom can hit the bar instead of the row. It is recoverable by scrolling further, but common resting positions are affected.</p>
+<p class="evidence"><strong>Evidence:</strong> <code>123-home-after-wait.png</code> (Home daily-goal/quick-action area), <code>84-after-scan.png</code> (Library rows), <code>43-progress.png</code> (Progress note), <code>77-profile-admin-mid.png</code> (“About Padanam” row), <code>127-profile-bottom-now.png</code> (Help/Privacy rows), <code>113-profile-font13.png</code> (“Your name” at 1.3).</p>
+</article>
+<article class="finding medium" id="m2-content-scrolls-under-transparent-headers"><div class="finding-head"><span class="tag tag-medium">Medium</span><h3>M2 — Content scrolls under transparent headers</h3></div>
+<p><strong>Screens:</strong> Set detail, Practice setup, Progress, Settings, Admin console</p>
+<p class="field field-repro"><strong>Repro:</strong> Open each screen and scroll. The page content passes behind the title/back-button area with no solid header background.</p>
+<p class="field field-why"><strong>Why it matters:</strong> Body text collides visually with the back button and page title; readability and tap clarity suffer.</p>
+<p class="evidence"><strong>Evidence:</strong> <code>26-set-detail-bottom.png</code> (question card under header), <code>28-exam-setup-scrolled.png</code> (“Pace” under header), <code>44-progress-bottom.png</code> (chart under “Progress”), <code>64-settings-bottom.png</code> (download button under header), <code>108-admin-console-bottom.png</code> (form under “ADMIN CONSOLE”).</p>
+</article>
+<article class="finding medium" id="m3-practice-setup-question-count-chips-are-clipped-by-the-start-practice-cta"><div class="finding-head"><span class="tag tag-medium">Medium</span><h3>M3 — Practice setup: question-count chips are clipped by the Start practice CTA</h3></div>
+<p class="field field-screen"><strong>Screen:</strong> Set detail → Practice</p>
+<p class="field field-repro"><strong>Repro:</strong> Open the practice setup at its initial scroll position. Only the top halves of the <strong>10</strong> and <strong>All 11</strong> chips are visible; the sticky <strong>Start practice</strong> button covers them. Scrolling down reveals them fully.</p>
+<p class="field field-why"><strong>Why it matters:</strong> The count selector is partly hidden, so users may start with the default 10 without noticing “All 11” exists.</p>
+<p class="evidence"><strong>Evidence:</strong> <code>27-exam-setup.png</code>, <code>28-exam-setup-scrolled.png</code>, <code>29-exam-setup-scroll2.png</code>.</p>
+</article>
+<article class="finding medium" id="m4-practice-count-is-ambiguous-10-vs-11"><div class="finding-head"><span class="tag tag-medium">Medium</span><h3>M4 — Practice count is ambiguous: 10 vs 11</h3></div>
+<p class="field field-screen"><strong>Screen:</strong> Set detail → Practice</p>
+<p class="field field-repro"><strong>Repro:</strong> Compare the set detail with practice setup. Set detail says <strong>11 questions</strong> and pass mark <strong>5/11</strong>; practice says <strong>10 questions</strong>, pass mark <strong>4/10</strong>, and offers <strong>10 / All 11</strong>.</p>
+<p class="field field-why"><strong>Why it matters:</strong> “10 questions · untimed practice” reads like the set total, not a selected subset. Users cannot tell whether they are practising 10 or all 11, and the pass mark changes.</p>
+<p class="evidence"><strong>Evidence:</strong> <code>24-set-detail.png</code> (11 questions, 5/11), <code>27-exam-setup.png</code> (10 questions, 4/10, chips), <code>29-exam-setup-scroll2.png</code> (“All 11”).</p>
+</article>
+<article class="finding medium" id="m5-offline-library-contradicts-itself"><div class="finding-head"><span class="tag tag-medium">Medium</span><h3>M5 — Offline library contradicts itself</h3></div>
+<p class="field field-screen"><strong>Screen:</strong> Settings → Offline library</p>
+<p class="field field-repro"><strong>Repro:</strong> Scroll to “Downloaded questions”. The card simultaneously says <strong>“4 sets · 39 questions cached”</strong>, <strong>“NOT DOWNLOADED”</strong>, and <strong>“never downloaded as a complete copy”</strong>, then offers <strong>Download for offline</strong> and says <strong>“Every set, option, answer and explanation is stored on this phone.”</strong></p>
+<p class="field field-why"><strong>Why it matters:</strong> The user cannot tell whether offline data is present, partial, or absent; the download button looks both redundant and necessary.</p>
+<p class="evidence"><strong>Evidence:</strong> <code>114-settings-restore.png</code>, <code>115-theme-system.png</code>, <code>63-settings-appearance.xml</code>, <code>64-settings-bottom.xml</code>.</p>
+</article>
+<article class="finding medium" id="m6-progress-focus-next-shows-100-accuracy-while-overall-and-subject-are-10"><div class="finding-head"><span class="tag tag-medium">Medium</span><h3>M6 — Progress “Focus next” shows 100% accuracy while overall and subject are 10%</h3></div>
+<p class="field field-screen"><strong>Screen:</strong> Progress → By subject → “Focus next: General”</p>
+<p class="field field-repro"><strong>Repro:</strong> Submit a 1/10 practice, then open Progress. The page shows 10% accuracy and 10% for General Knowledge, but the focus card says <strong>“1 questions · 100% accuracy · tap to browse”</strong>.</p>
+<p class="field field-why"><strong>Why it matters:</strong> The recommendation contradicts the score and can make a weak topic look mastered. The label may mean “accuracy on attempted questions”, but it is not explained.</p>
+<p class="evidence"><strong>Evidence:</strong> <code>43-progress.png</code>, <code>44-progress-bottom.png</code>.</p>
+</article>
+<article class="finding medium" id="m7-1-3-font-scale-clips-a-primary-cta-and-rows"><div class="finding-head"><span class="tag tag-medium">Medium</span><h3>M7 — 1.3× font scale clips a primary CTA and rows</h3></div>
+<p><strong>Screens:</strong> Home, Library, Profile</p>
+<p class="field field-repro"><strong>Repro:</strong> Set the system font size to largest (1.3× in the audit), reopen Home/Library/Profile.</p>
+<p class="field field-what"><strong>What happens:</strong> Home’s <strong>Browse topics</strong> becomes <strong>“Browse to…”</strong>; the tab bar covers more of the daily-goal area. Library metadata/dates truncate. Profile’s <strong>“Your name”</strong> row is hidden under the tab bar.</p>
+<p class="field field-why"><strong>Why it matters:</strong> Accessibility users lose the full action label and content; this should be part of the layout/inset fix.</p>
+<p class="evidence"><strong>Evidence:</strong> <code>111-home-font13.png</code>, <code>112-library-font13.png</code>, <code>113-profile-font13.png</code>.</p>
+</article>
+</section>
+<section class="severity-section severity-low" id="low">
+<div class="section-head"><h2 id="low">Low</h2><span class="section-count count-low">14 findings</span></div><article class="finding low" id="l1-pluralization-errors"><div class="finding-head"><span class="tag tag-low">Low</span><h3>L1 — Pluralization errors</h3></div>
+<ul class="doc-list"><li>Progress: <strong>“1 subjects”</strong> (<code>43-progress.png</code>) and <strong>“1 questions”</strong> in the focus card (<code>43</code>/<code>44</code>).</li><li>Admin console: <strong>“1 accounts”</strong> (<code>107-admin-console.png</code>).</li><li><strong>Repro:</strong> Create one subject or one learner and open those screens.</li><li><strong>Why:</strong> Small but very visible credibility/polish issues.</li></ul>
+</article>
+<article class="finding low" id="l2-raw-provenance-tokens-demo-and-import-are-shown-to-users"><div class="finding-head"><span class="tag tag-low">Low</span><h3>L2 — Raw provenance tokens <code>demo</code> and <code>import</code> are shown to users</h3></div>
+<ul class="doc-list"><li>Set detail displays badges <strong>DEMO SET</strong> / <strong>IMPORTED</strong> and metadata lines <strong>“Geography · 10 questions · demo · 15 Nov”</strong> and <strong>“General Knowledge · 11 questions · import · 19 Nov”</strong>.</li><li><strong>Repro:</strong> Open a demo set or an imported set.</li><li><strong>Why:</strong> Developer/source values leak into the UI; it looks unfinished.</li><li><strong>Evidence:</strong> <code>24-set-detail.png</code>, <code>85-set-detail.png</code>, <code>86-set-detail-ml.png</code>.</li></ul>
+</article>
+<article class="finding low" id="l3-set-detail-repeats-the-same-stats-twice"><div class="finding-head"><span class="tag tag-low">Low</span><h3>L3 — Set detail repeats the same stats twice</h3></div>
+<ul class="doc-list"><li>The hero card already shows <strong>BEST / ATTEMPTS / PASS MARK</strong>; a second card immediately repeats <strong>QUESTIONS / BEST / ATTEMPTS</strong>.</li><li><strong>Repro:</strong> Open any set and look below the hero buttons.</li><li><strong>Why:</strong> Redundant content pushes the question list down and makes the hierarchy noisy.</li><li><strong>Evidence:</strong> <code>24-set-detail.png</code>, <code>85-set-detail.png</code>.</li></ul>
+</article>
+<article class="finding low" id="l4-top-bar-magnifier-clears-the-query-instead-of-focusing-search"><div class="finding-head"><span class="tag tag-low">Low</span><h3>L4 — Top-bar magnifier clears the query instead of focusing search</h3></div>
+<ul class="doc-list"><li>The magnifier’s accessibility label is <strong>“Clear search”</strong>, and tapping it empties the field. The in-field <strong>X</strong> already clears the query.</li><li><strong>Repro:</strong> Type a query, then tap the top-bar magnifier; the query disappears.</li><li><strong>Why:</strong> Unexpected destructive action and an icon/label mismatch. It also removes the only visible way to re-focus the field.</li><li><strong>Evidence:</strong> <code>103-search-empty.png</code> (query + X), <code>105-magnifier.png</code> (empty after tapping magnifier), <code>LibraryScreen.kt</code> line 169.</li></ul>
+</article>
+<article class="finding low" id="l5-admin-view-is-duplicated-and-mis-grouped"><div class="finding-head"><span class="tag tag-low">Low</span><h3>L5 — “Admin view” is duplicated and mis-grouped</h3></div>
+<ul class="doc-list"><li>Settings → <strong>Appearance</strong> contains an <strong>Admin view</strong> toggle. Profile → <strong>Preferences</strong> contains another <strong>Admin view</strong> toggle, next to <strong>Admin console</strong>.</li><li><strong>Repro:</strong> Open both screens and compare.</li><li><strong>Why:</strong> Two entry points for one setting; “Appearance” is the wrong category; users may wonder whether they are different switches.</li><li><strong>Evidence:</strong> <code>114-settings-restore.png</code> / <code>115-theme-system.png</code> (Settings), <code>77-profile-admin-mid.png</code> / <code>127-profile-bottom-now.png</code> (Profile).</li></ul>
+</article>
+<article class="finding low" id="l6-ai-database-settings-opens-general-settings"><div class="finding-head"><span class="tag tag-low">Low</span><h3>L6 — “AI &amp; database settings” opens general Settings</h3></div>
+<ul class="doc-list"><li>Profile → Support → <strong>AI &amp; database settings</strong> opens the general <strong>Settings</strong> screen (server address, theme, offline library). There are no AI or database controls.</li><li><strong>Repro:</strong> Profile → Support → AI &amp; database settings.</li><li><strong>Why:</strong> The label promises a destination that does not exist; the only relevant control is the server address. Rename it or expose the actual settings.</li><li><strong>Evidence:</strong> <code>128b-profile-scroll.png</code> (row), <code>129-ai-db-settings.png</code> (destination).</li></ul>
+</article>
+<article class="finding low" id="l7-help-feedback-offers-no-way-to-send-feedback"><div class="finding-head"><span class="tag tag-low">Low</span><h3>L7 — “Help &amp; feedback” offers no way to send feedback</h3></div>
+<ul class="doc-list"><li>The dialog only has <strong>Got it</strong>; the text says feedback goes to the builder, but there is no email, form, or link.</li><li><strong>Repro:</strong> Profile → Support → Help &amp; feedback.</li><li><strong>Why:</strong> The row is a dead end for its stated purpose.</li><li><strong>Evidence:</strong> <code>130-help-feedback.png</code>.</li></ul>
+</article>
+<article class="finding low" id="l8-internal-implementation-names-in-user-facing-copy"><div class="finding-head"><span class="tag tag-low">Low</span><h3>L8 — Internal implementation names in user-facing copy</h3></div>
+<ul class="doc-list"><li>Progress: <strong>“…submitted on this device and in Neon.”</strong></li><li>Settings/About: <strong>“Room offline cache”</strong> and <strong>“…never stored in Neon.”</strong></li><li>Privacy: <strong>“The AI provider key stays in Cloudflare.”</strong></li><li><strong>Repro:</strong> Read the Progress footer, Settings About section, and Privacy dialog.</li><li><strong>Why:</strong> Jargon and backend names are exposed; “Neon” especially looks like a typo to a normal user. No secret is exposed, but the copy should be user-facing.</li><li><strong>Evidence:</strong> <code>44-progress-bottom.png</code>, <code>64-settings-bottom.xml</code>, <code>131-privacy-security.png</code>.</li></ul>
+</article>
+<article class="finding low" id="l9-quiz-palette-and-deck-study-are-top-heavy-with-tiny-helper-text"><div class="finding-head"><span class="tag tag-low">Low</span><h3>L9 — Quiz, palette, and deck study are top-heavy with tiny helper text</h3></div>
+<ul class="doc-list"><li>Quiz and deck study have a large empty lower half; the palette has a large empty middle. The quiz helper <strong>“Tap an option…”</strong> and footer <strong>“0 answered · 0 flagged”</strong> are small and low-contrast.</li><li><strong>Repro:</strong> Start practice; open the palette; start a deck.</li><li><strong>Why:</strong> Wasted space and weak hierarchy; the smallest text is the hardest to read for low-vision users. Not a functional bug.</li><li><strong>Evidence:</strong> <code>30-quiz.png</code>, <code>34-quiz-palette.png</code>, <code>56-deck-study.png</code>, <code>57-deck-card.png</code>.</li></ul>
+</article>
+<article class="finding low" id="l10-bottom-footers-crowd-the-system-gesture-area"><div class="finding-head"><span class="tag tag-low">Low</span><h3>L10 — Bottom footers crowd the system gesture area</h3></div>
+<ul class="doc-list"><li>Scan footer <strong>“Keep the page flat…”</strong> sits at the bottom edge; the practice footnote <strong>“Pick your language, then begin”</strong> and quiz footer are also very close to the gesture bar.</li><li><strong>Repro:</strong> Open scan/practice/quiz with gesture navigation enabled.</li><li><strong>Why:</strong> The app is edge-to-edge; the bottom safe-area inset should keep text above the gesture area.</li><li><strong>Evidence:</strong> <code>82-scan.png</code>, <code>83-scan-live.png</code>, <code>28-exam-setup-scrolled.png</code>, <code>30-quiz.png</code>.</li></ul>
+</article>
+<article class="finding low" id="l11-leave-attempt-dialog-has-three-competing-actions"><div class="finding-head"><span class="tag tag-low">Low</span><h3>L11 — Leave-attempt dialog has three competing actions</h3></div>
+<ul class="doc-list"><li><strong>Keep progress</strong> appears as a standalone text action, with <strong>Cancel</strong> and <strong>Abandon</strong> side-by-side. “Cancel” and “Keep progress” both mean stay; “Abandon” is destructive and sits next to Cancel.</li><li><strong>Repro:</strong> Start practice → <code>X</code> (close).</li><li><strong>Why:</strong> Hesitation and risk of accidental abandon. It works when tapped correctly; this is a layout/wording observation, not a functional break.</li><li><strong>Evidence:</strong> <code>91-leave-dialog.png</code>, <code>93-leave-dialog.xml</code>.</li></ul>
+</article>
+<article class="finding low" id="l12-deck-topic-back-arrow-is-on-the-right"><div class="finding-head"><span class="tag tag-low">Low</span><h3>L12 — Deck topic back arrow is on the right</h3></div>
+<ul class="doc-list"><li>Deck topic screens put the left-pointing back arrow at <strong>top-right</strong>; every other subpage (Settings, Accounts, Admin console, Set detail) puts it at top-left.</li><li><strong>Repro:</strong> Home → Swipe deck → open a topic.</li><li><strong>Why:</strong> Inconsistent navigation convention.</li><li><strong>Evidence:</strong> <code>55-deck-topic.png</code>, <code>60-deck-next.png</code>; compare <code>114-settings-restore.png</code>.</li></ul>
+</article>
+<article class="finding low" id="l13-answer-type-one-of-a-f-while-the-quiz-renders-a-d"><div class="finding-head"><span class="tag tag-low">Low</span><h3>L13 — “Answer type: One of A–F” while the quiz renders A–D</h3></div>
+<ul class="doc-list"><li>Practice setup says <strong>“One of A–F”</strong>; the quiz consistently shows four options, <strong>A–D</strong>.</li><li><strong>Repro:</strong> Open practice setup, then start the quiz.</li><li><strong>Why:</strong> The instruction does not match the screen; users may expect six options. If the schema supports A–F, the copy should say “one of the options” or show the actual count.</li><li><strong>Evidence:</strong> <code>27-exam-setup.png</code> / <code>28-exam-setup-scrolled.png</code>; <code>30-quiz.png</code> / <code>33-quiz-grid.png</code>.</li></ul>
+</article>
+<article class="finding low" id="l14-create-set-helper-text-is-clipped"><div class="finding-head"><span class="tag tag-low">Low</span><h3>L14 — Create-set helper text is clipped</h3></div>
+<ul class="doc-list"><li>The dialog shows <strong>“The set starts empty. Add questions from its detail”</strong> — the source text is <strong>“detail screen.”</strong> The final word/period is clipped at the dialog edge.</li><li><strong>Repro:</strong> Library → <code>+</code> → scroll the dialog to the bottom with the keyboard closed.</li><li><strong>Why:</strong> Incomplete sentence; another symptom of the dialog’s fixed width/inset handling.</li><li><strong>Evidence:</strong> <code>23-create-scrolled.png</code>; <code>LibraryScreen.kt</code> line 503.</li></ul>
+</article>
+</section>
+<section class="doc-section" id="security-and-product-notes">
+<div class="section-head"><h2 id="security-and-product-notes">Security and product notes</h2></div><p><strong>Saved admin login needs no password.</strong> The Accounts screen explicitly says <em>“Every login saved on this phone opens without a password”</em> and <em>“Anyone who can unlock this phone can switch back to the saved administrator login without typing the password.”</em> This may be an intentional convenience, but if the phone is shared or left unlocked, a learner can enter the admin account and edit the library. Consider a PIN/biometric gate for switching into an admin login.</p>
+<p class="evidence"><strong>Evidence:</strong> <code>66-accounts.png</code>.</p>
+<p><strong>No secret material was displayed in the audited UI.</strong> Settings/Privacy state that the AI/database key stays on the server, and the Settings “Secrets” row says “Stored on the server, not in the app.” This was a UI review, not a binary/APK secret scan. The site address is visible and editable; that is configuration, not a secret.</p>
+</section>
+<section class="doc-section" id="not-app-defects">
+<div class="section-head"><h2 id="not-app-defects">Not app defects</h2></div><ul class="doc-list"><li><strong>Top-centre four-square overlay</strong> — Samsung/system overlay; it also appears on the launcher.</li><li><strong>Black camera preview</strong> — secure surface; the app’s scan UI itself renders correctly.</li><li><strong>Android permission dialogs and the stock file picker</strong> — system UI; the empty “Recent / No items” picker state is not Padanam.</li><li><strong>“Google Play services keeps stopping”</strong> in <code>17-search-results.png</code> — a system process crash, not Padanam. The search evidence uses <code>103</code>, <code>104</code>, and <code>19</code> instead.</li><li><strong>“Good night” greeting / 10.5-hour quiz timer</strong> — the device clock rolled through the audit (it was after 11 PM, later after midnight). The greeting and elapsed timer matched the clock; no app bug.</li><li><strong>Underline under the “Questions” heading</strong> — Bricolage font glyph tail on the “Q”, not a rule or layout defect.</li><li><strong>Three-button leave dialog</strong> — kept as L11 only as a minor wording/layout observation; “Keep progress” works when tapped correctly.</li></ul>
+</section>
+<section class="doc-section" id="restored-state">
+<div class="section-head"><h2 id="restored-state">Restored state</h2></div><ul class="doc-list"><li>Theme: <strong>System</strong> (dark), verified in Settings.</li><li>Font scale: <strong>1.1</strong>, verified via <code>settings get system font_scale</code>.</li><li>Camera permission: <strong>granted</strong>, restored after the permission test.</li><li>Session: Administrator <code>@admin</code> still signed in; learner <code>@user</code> still saved.</li><li>Current screen: Home.</li><li>Version: <strong>1.5.0 / versionCode 15</strong>.</li><li><strong>No source files were modified.</strong></li></ul>
+</section>
+<section class="doc-section" id="suggested-first-fix-batch">
+<div class="section-head"><h2 id="suggested-first-fix-batch">Suggested first fix batch</h2></div><p>When fixes are requested, the highest-impact first batch is <strong>H1–H3</strong> (keyboard insets and search feedback), then <strong>M1–M3</strong> (tab bar/header insets and the practice-count selector). None of those require data migration.</p>
+</section>
+
+    </main>
+
+    <footer class="doc-footer">
+      <div><strong>Padanam Android UI/UX audit</strong><br>2 December 2026 · v1.5.0 (versionCode 15) · 24 findings<br>Evidence screenshots and UI XML dumps: <code>C:\Users\Code\AppData\Local\Temp\padanam-ui\</code></div>
+      <a class="back-to-top" href="#top">Back to top ↑</a>
+    </footer>
+  </div>
+</body>
+</html>
