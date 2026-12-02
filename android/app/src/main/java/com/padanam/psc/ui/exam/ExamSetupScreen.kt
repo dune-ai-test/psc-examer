@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -169,6 +170,11 @@ fun ExamSetupScreen(
     val durationOptions = listOf(30, 45, 60)
     val totalSeconds = selectedCount * pace
     val durationLabel = Format.duration(totalSeconds)
+    val countLabel = when {
+        info.questionCount == 0 -> "No questions"
+        selectedCount == info.questionCount -> "All ${info.questionCount} questions"
+        else -> "$selectedCount of ${info.questionCount} questions"
+    }
 
     Column(
         modifier = Modifier
@@ -185,7 +191,9 @@ fun ExamSetupScreen(
         )
 
         LazyColumn(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .clipToBounds(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
@@ -228,11 +236,44 @@ fun ExamSetupScreen(
                     )
                     Text(
                         if (isExam) {
-                            "${selectedCount} questions · one correct option each"
+                            "$countLabel · one correct option each"
                         } else {
-                            "${selectedCount} questions · untimed practice"
+                            "$countLabel · untimed practice"
                         },
                         style = AppType.BodySmall,
+                        color = InkMuted
+                    )
+                }
+            }
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text(
+                        "NUMBER OF QUESTIONS",
+                        style = AppType.MonoSmall.copy(letterSpacing = 0.8.sp),
+                        color = InkMuted
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        countOptions.forEach { count ->
+                            ChoiceChip(
+                                text = if (count == info.questionCount) "All $count" else "$count",
+                                selected = selectedCount == count,
+                                onClick = { selectedCount = count }
+                            )
+                        }
+                    }
+                    Text(
+                        if (selectedCount == info.questionCount) {
+                            "All ${info.questionCount} questions are included in this attempt."
+                        } else {
+                            "$selectedCount of ${info.questionCount} selected. The rest stay out of this attempt."
+                        },
+                        style = AppType.BodyTiny,
                         color = InkMuted
                     )
                 }
@@ -255,7 +296,7 @@ fun ExamSetupScreen(
                         value = if (isExam) "$pace sec / question" else "Self-paced"
                     )
                     ThinDivider()
-                    SettingsRow(label = "Questions", value = "$selectedCount")
+                    SettingsRow(label = "Questions", value = "$selectedCount of ${info.questionCount}")
                     ThinDivider()
                     SettingsRow(
                         label = "Pass mark",
@@ -298,30 +339,6 @@ fun ExamSetupScreen(
                         color = InkMuted,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                     )
-                }
-            }
-
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text(
-                        "NUMBER OF QUESTIONS",
-                        style = AppType.MonoSmall.copy(letterSpacing = 0.8.sp),
-                        color = InkMuted
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        countOptions.forEach { count ->
-                            ChoiceChip(
-                                text = if (count == info.questionCount) "All $count" else "$count",
-                                selected = selectedCount == count,
-                                onClick = { selectedCount = count }
-                            )
-                        }
-                    }
                 }
             }
 

@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -1273,24 +1274,50 @@ fun DeckHomeCard(
             DeckStat(overview.topicCount, "topics")
             DeckStat("${overview.pct}%", "learned")
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DarkCardButton(
-                text = when {
-                    continueInfo == null -> "Browse topics"
-                    continueInfo.sorted > 0 -> "Continue · ${continueInfo.remaining} left"
-                    else -> "Start · ${continueInfo.total} cards"
-                },
-                icon = if (continueInfo == null) Icons.Rounded.Layers else Icons.Rounded.PlayArrow,
-                onClick = { if (continueInfo == null) onBrowse() else onContinue(continueInfo) },
-                modifier = Modifier.weight(1f),
-                filled = true
-            )
-            DarkCardButton(
-                text = if (continueInfo == null) "Library" else "All decks",
-                icon = if (continueInfo == null) Icons.Rounded.MenuBook else Icons.Rounded.Layers,
-                onClick = if (continueInfo == null) onOpenLibrary else onBrowse,
-                modifier = Modifier.weight(1f)
-            )
+        val primaryText = when {
+            continueInfo == null -> "Browse topics"
+            continueInfo.sorted > 0 -> "Continue · ${continueInfo.remaining} left"
+            else -> "Start · ${continueInfo.total} cards"
+        }
+        val primaryIcon = if (continueInfo == null) Icons.Rounded.Layers else Icons.Rounded.PlayArrow
+        val secondaryText = if (continueInfo == null) "Library" else "All decks"
+        val secondaryIcon = if (continueInfo == null) Icons.Rounded.MenuBook else Icons.Rounded.Layers
+        val stackActions = LocalDensity.current.fontScale >= 1.2f
+        if (stackActions) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DarkCardButton(
+                    text = primaryText,
+                    icon = primaryIcon,
+                    onClick = { if (continueInfo == null) onBrowse() else onContinue(continueInfo) },
+                    modifier = Modifier.fillMaxWidth(),
+                    filled = true
+                )
+                DarkCardButton(
+                    text = secondaryText,
+                    icon = secondaryIcon,
+                    onClick = if (continueInfo == null) onOpenLibrary else onBrowse,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        } else {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DarkCardButton(
+                    text = primaryText,
+                    icon = primaryIcon,
+                    onClick = { if (continueInfo == null) onBrowse() else onContinue(continueInfo) },
+                    modifier = Modifier.weight(1f),
+                    filled = true
+                )
+                DarkCardButton(
+                    text = secondaryText,
+                    icon = secondaryIcon,
+                    onClick = if (continueInfo == null) onOpenLibrary else onBrowse,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }

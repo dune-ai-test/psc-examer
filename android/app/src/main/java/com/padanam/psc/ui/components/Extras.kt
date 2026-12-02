@@ -306,7 +306,7 @@ fun DarkCardButton(
 ) {
     Row(
         modifier = modifier
-            .height(48.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(if (filled) OnDark else OnDark.copy(alpha = 0.12f))
             .then(
@@ -317,7 +317,7 @@ fun DarkCardButton(
                 )
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -332,7 +332,7 @@ fun DarkCardButton(
             text,
             style = if (filled) AppType.Button.copy(fontSize = 13.5.sp) else AppType.ButtonSmall,
             color = if (filled) OnLight else OnDark,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }

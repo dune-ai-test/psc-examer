@@ -477,7 +477,7 @@ fun SetRow(
                 "${summary.mainTopic} · ${summary.questionCount} Q · ${Format.relativeTime(summary.createdAt)}",
                 style = AppType.MonoMeta,
                 color = InkMuted,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

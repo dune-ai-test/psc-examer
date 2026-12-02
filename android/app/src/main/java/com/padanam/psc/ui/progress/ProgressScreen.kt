@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -115,10 +116,10 @@ fun ProgressScreen(
         }
         .sortedByDescending { it.total }
         .take(6)
-    val topics = allAnswers.filter { !it.isSkipped }
+    val topics = allAnswers
         .groupBy { it.topic.ifBlank { "General" } }
         .map { (name, rows) ->
-            val correct = rows.count { it.isCorrect }
+            val correct = rows.count { it.isCorrect && !it.isSkipped }
             TopicStat(name, rows.size, correct, Math.round(correct * 100f / rows.size))
         }
     val focus = topics.minWithOrNull(compareBy<TopicStat> { it.percent }.thenByDescending { it.total })
@@ -149,7 +150,8 @@ fun ProgressScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
+                .weight(1f)
+                .clipToBounds(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = FloatingTabBarSpace),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
@@ -289,7 +291,7 @@ fun ProgressScreen(
                 }
             } else {
                 item {
-                    SectionHeading(title = "By subject", meta = "${subjects.size} subjects")
+                    SectionHeading(title = "By subject", meta = plural(subjects.size, "subject"))
                 }
                 items(subjects, key = { it.name }) { subject ->
                     SubjectRow(subject)
@@ -298,7 +300,7 @@ fun ProgressScreen(
                 item {
                     val focusTitle = if (focus != null) "Focus next: ${focus.name}" else "Focus next: keep practising"
                     val focusMeta = if (focus != null) {
-                        "${focus.total} questions · ${focus.percent}% accuracy · tap to browse"
+                        "${plural(focus.total, "question")} · ${focus.percent}% accuracy · tap to browse"
                     } else {
                         "Your weak topics will appear after a few attempts"
                     }
@@ -472,6 +474,9 @@ private fun SubjectRow(subject: SubjectStat) {
         ProgressTrack(progress = subject.percent / 100f, fill = color, height = 6.dp)
     }
 }
+
+private fun plural(count: Int, singular: String): String =
+    "$count ${if (count == 1) singular else singular + "s"}"
 
 private fun accuracyOf(attempts: List<AttemptEntity>): Int {
     val total = attempts.sumOf { it.total }

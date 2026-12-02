@@ -48,8 +48,11 @@ enum class MainTab(
     Profile("profile", "Profile", Icons.Rounded.Person)
 }
 
-/** Scroll padding that keeps the last list item clear of the floating bar. */
-val FloatingTabBarSpace = 132.dp
+/**
+ * Breathing room below the last list item. The Scaffold already reserves the
+ * floating bar itself, so this no longer needs to be the bar's full height.
+ */
+val FloatingTabBarSpace = 24.dp
 
 @Composable
 fun FloatingTabBar(

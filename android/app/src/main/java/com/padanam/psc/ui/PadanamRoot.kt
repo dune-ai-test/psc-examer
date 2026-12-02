@@ -199,15 +199,17 @@ private fun SignedInRoot(
         }
     ) { innerPadding ->
         val layoutDirection = LocalLayoutDirection.current
-        // The tab bar floats over the page, so the screen background extends
-        // behind it instead of leaving a solid strip around the pill.
+        // Keep the last row above the floating pill instead of letting it sit
+        // under the translucent bar. The bar still floats over the Cloud
+        // background in the reserved strip below the page content.
         NavHost(
             navController = navController,
             startDestination = Routes.HOME,
             modifier = Modifier.padding(
                 start = innerPadding.calculateStartPadding(layoutDirection),
                 top = innerPadding.calculateTopPadding(),
-                end = innerPadding.calculateEndPadding(layoutDirection)
+                end = innerPadding.calculateEndPadding(layoutDirection),
+                bottom = innerPadding.calculateBottomPadding()
             )
         ) {
             composable(Routes.HOME) {

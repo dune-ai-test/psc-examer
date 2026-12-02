@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,6 +65,7 @@ import com.padanam.psc.ui.components.PrimaryButton
 import com.padanam.psc.ui.components.SettingsRow
 import com.padanam.psc.ui.components.ThinDivider
 import com.padanam.psc.ui.components.TopBar
+import com.padanam.psc.ui.theme.Amber
 import com.padanam.psc.ui.theme.AppType
 import com.padanam.psc.ui.theme.Cloud
 import com.padanam.psc.ui.theme.Danger
@@ -243,7 +245,9 @@ fun SettingsScreen(
         TopSafeArea()
         TopBar(title = "Settings", onBack = onBack)
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
@@ -523,6 +527,19 @@ fun SettingsScreen(
             }
 
             item {
+                val hasLocalCopy = questionCount > 0
+                val offlineStatus = when {
+                    settings.offlineReady -> "READY"
+                    hasLocalCopy -> "PARTIAL"
+                    !connected -> "NEEDS SERVER"
+                    else -> "NOT DOWNLOADED"
+                }
+                val offlineStatusColor = when {
+                    settings.offlineReady -> Success
+                    hasLocalCopy -> Amber
+                    !connected -> Danger
+                    else -> InkMuted
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -555,26 +572,23 @@ fun SettingsScreen(
                                 )
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text("Downloaded questions", style = AppType.Label, color = Navy)
                                 Text(
-                                    "${sets.size} sets · ${Format.number(questionCount)} questions cached",
+                                    if (settings.offlineReady) "Complete offline copy" else "Local library",
+                                    style = AppType.Label,
+                                    color = Navy
+                                )
+                                Text(
+                                    "${sets.size} ${if (sets.size == 1) "set" else "sets"} · " +
+                                        "${Format.number(questionCount)} questions on this phone",
                                     style = AppType.BodyTiny,
                                     color = InkMuted
                                 )
                             }
                         }
                         Text(
-                            when {
-                                !connected -> "NEEDS SERVER"
-                                settings.offlineReady -> "READY"
-                                else -> "NOT DOWNLOADED"
-                            },
+                            offlineStatus,
                             style = AppType.MonoChip,
-                            color = when {
-                                !connected -> Danger
-                                settings.offlineReady -> Success
-                                else -> InkMuted
-                            }
+                            color = offlineStatusColor
                         )
                     }
 
@@ -591,10 +605,12 @@ fun SettingsScreen(
                             )
                             append(" · ")
                             append(
-                                if (settings.offlineReadyAt > 0L) {
-                                    "downloaded ${Format.relativeTime(settings.offlineReadyAt)}"
-                                } else {
-                                    "never downloaded as a complete copy"
+                                when {
+                                    settings.offlineReady && settings.offlineReadyAt > 0L ->
+                                        "complete copy downloaded ${Format.relativeTime(settings.offlineReadyAt)}"
+                                    settings.offlineReady -> "complete copy ready"
+                                    hasLocalCopy -> "local copy only — complete offline copy not downloaded"
+                                    else -> "no questions stored yet"
                                 }
                             )
                         },
@@ -605,8 +621,8 @@ fun SettingsScreen(
                     PrimaryButton(
                         text = when {
                             syncOp.busy -> "Downloading…"
-                            settings.offlineReady -> "Refresh offline copy"
-                            else -> "Download for offline"
+                            settings.offlineReady -> "Refresh complete copy"
+                            else -> "Download complete copy"
                         },
                         onClick = { appVm.downloadForOffline() },
                         icon = Icons.Rounded.Download,
@@ -614,9 +630,13 @@ fun SettingsScreen(
                     )
 
                     InfoNote(
-                        text = "Every set, option, answer and explanation is stored on this phone. " +
-                            "The app syncs automatically when the internet returns, or you can " +
-                            "press Sync now.",
+                        text = if (settings.offlineReady) {
+                            "Every set, option, answer and explanation is stored on this phone. " +
+                                "Refresh after adding sets elsewhere."
+                        } else {
+                            "Sets sync to this phone automatically. Download a complete copy " +
+                                "before going offline to confirm every set and explanation is here."
+                        },
                         icon = Icons.Rounded.CloudDone
                     )
                 }
