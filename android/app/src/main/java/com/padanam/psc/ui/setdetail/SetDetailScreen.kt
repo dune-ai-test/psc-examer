@@ -246,36 +246,6 @@ fun SetDetailScreen(
                 }
             }
 
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(SurfaceWhite)
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    MiniStat(
-                        label = "Questions",
-                        value = "${info.questionCount}",
-                        note = "in this set",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MiniStat(
-                        label = "Best",
-                        value = info.bestScore?.let { "$it%" } ?: "—",
-                        note = if (info.bestScore == null) "not attempted" else "personal best",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MiniStat(
-                        label = "Attempts",
-                        value = "${info.attemptCount}",
-                        note = "saved scores",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
             if (questions.isNotEmpty() && !canManage) {
                 /* A learner must not see the question text, options or the
                    correct-answer marker before attempting the set. Showing
@@ -577,11 +547,7 @@ private fun SetHero(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MonoChip(
-                    text = when (summary.set.source) {
-                        "demo" -> "DEMO SET"
-                        "import" -> "IMPORTED"
-                        else -> "SCANNED"
-                    },
+                    text = sourceLabel(summary.set.source).uppercase(),
                     background = OnDark.copy(alpha = 0.12f),
                     color = OnDark.copy(alpha = 0.8f)
                 )
@@ -626,8 +592,8 @@ private fun SetHero(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                "${summary.subject} · ${summary.questionCount} questions · " +
-                    "${summary.set.source} · ${Format.relativeTime(summary.createdAt)}",
+                "${summary.subject} · ${plural(summary.questionCount, "question")} · " +
+                    "${sourceLabel(summary.set.source)} · ${Format.relativeTime(summary.createdAt)}",
                 style = AppType.BodyTiny,
                 color = OnDark.copy(alpha = 0.55f)
             )
@@ -693,14 +659,15 @@ private fun HeroMeta(label: String, value: String, modifier: Modifier = Modifier
     }
 }
 
-@Composable
-private fun MiniStat(label: String, value: String, note: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        Text(label.uppercase(), style = AppType.MonoSmall, color = InkMuted)
-        Text(value, style = AppType.StatValueSmall, color = Navy)
-        Text(note, style = AppType.BodyTiny, color = InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+private fun sourceLabel(source: String): String = when (source) {
+    "demo" -> "Demo set"
+    "import" -> "Imported set"
+    "manual" -> "Manual set"
+    else -> "Scanned set"
 }
+
+private fun plural(count: Int, word: String): String =
+    if (count == 1) "$count $word" else "$count ${word}s"
 
 @Composable
 private fun QuestionPreview(

@@ -353,7 +353,7 @@ fun ProgressScreen(
                 }
 
                 item {
-                    InfoNote(text = "Accuracy is calculated across every question you have submitted on this device and in Neon.")
+                    InfoNote(text = "Accuracy is calculated across every question you have submitted on this device and to your account.")
                 }
             }
         }

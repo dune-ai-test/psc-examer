@@ -262,7 +262,7 @@ fun ScanResultScreen(
 
                     item {
                         Text(
-                            "${questions.size} answer${if (questions.size == 1) "" else "s"} verified · saved locally, synced to Neon when online",
+                            "${questions.size} answer${if (questions.size == 1) "" else "s"} verified · saved locally, synced to your account when online",
                             style = AppType.MonoSmall.copy(letterSpacing = 0.2.sp),
                             color = InkMuted.copy(alpha = 0.75f),
                             modifier = Modifier

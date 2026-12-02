@@ -487,38 +487,6 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    if (isAdmin) {
-                        ThinDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text("Admin view", style = AppType.Label, color = Navy)
-                                Text(
-                                    if (settings.viewMode == ViewMode.LEARNER) {
-                                        "Learner view is read-only"
-                                    } else {
-                                        "Scanning, editing and admin tools are visible"
-                                    },
-                                    style = AppType.BodyTiny,
-                                    color = InkMuted
-                                )
-                            }
-                            PadanamToggle(
-                                checked = settings.viewMode == ViewMode.ADMIN,
-                                onCheckedChange = { checked ->
-                                    appVm.setViewMode(
-                                        if (checked) ViewMode.ADMIN else ViewMode.LEARNER
-                                    )
-                                }
-                            )
-                        }
-                    }
                 }
             }
 
@@ -1049,7 +1017,7 @@ fun SettingsScreen(
                     ThinDivider()
                     SettingsRow(label = "Package", value = "com.padanam.psc")
                     ThinDivider()
-                    SettingsRow(label = "Library", value = "Room offline cache")
+                    SettingsRow(label = "Library", value = "Stored on this phone")
                     ThinDivider()
                     SettingsRow(label = "Secrets", value = "Stored on the server, not in the app")
                 }
@@ -1058,7 +1026,7 @@ fun SettingsScreen(
             item {
                 Text(
                     "Padanam keeps questions, attempts and your profile in your account workspace. " +
-                        "Photographs are only sent while a scan is running and are never stored in Neon.",
+                        "Photographs are only sent while a scan is running and are never stored on the server.",
                     style = AppType.BodyTiny,
                     color = InkMuted
                 )

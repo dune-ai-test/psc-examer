@@ -6,12 +6,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -215,125 +218,135 @@ fun QuizScreen(
             )
         }
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
+                .fillMaxWidth()
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        "${question.topic.uppercase()} · SINGLE ANSWER",
-                        style = AppType.MonoSmall.copy(letterSpacing = 0.4.sp),
-                        color = InkMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (flagged) AmberSoft else Color.Transparent)
-                            .clickable { vm.toggleFlag() }
-                            .padding(horizontal = 7.dp, vertical = 4.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                Icons.Rounded.Flag,
-                                null,
-                                tint = if (flagged) AmberDeep else IconMuted,
-                                modifier = Modifier.size(12.dp)
-                            )
                             Text(
-                                if (flagged) "FLAGGED" else "FLAG",
-                                style = AppType.MonoChip.copy(letterSpacing = 0.5.sp),
-                                color = if (flagged) AmberDeep else IconMuted
+                                "${question.topic.uppercase()} · SINGLE ANSWER",
+                                style = AppType.MonoSmall.copy(letterSpacing = 0.4.sp),
+                                color = InkMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (flagged) AmberSoft else Color.Transparent)
+                                    .clickable { vm.toggleFlag() }
+                                    .padding(horizontal = 7.dp, vertical = 4.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Flag,
+                                        null,
+                                        tint = if (flagged) AmberDeep else IconMuted,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        if (flagged) "FLAGGED" else "FLAG",
+                                        style = AppType.MonoChip.copy(letterSpacing = 0.5.sp),
+                                        color = if (flagged) AmberDeep else IconMuted
+                                    )
+                                }
+                            }
+                            LanguageSwitch(language = ui.language, onChange = { vm.setLanguage(it) })
+                        }
+                    }
+
+                    QuestionText(
+                        text = question.question(ui.language),
+                        language = ui.language,
+                        large = false
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        options.forEachIndexed { index, option ->
+                            val letter = ('A' + index).toString()
+                            OptionPill(
+                                letter = letter,
+                                text = option.ifBlank { "—" },
+                                language = ui.language,
+                                visual = if (selected == letter) OptionVisual.SELECTED else OptionVisual.DEFAULT,
+                                onClick = { vm.selectOption(letter) },
+                                trailing = if (selected == letter) {
+                                    {
+                                        Icon(
+                                            Icons.Rounded.Check,
+                                            null,
+                                            tint = Indigo,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else {
+                                    null
+                                }
                             )
                         }
                     }
-                    LanguageSwitch(language = ui.language, onChange = { vm.setLanguage(it) })
                 }
-            }
 
-            QuestionText(
-                text = question.question(ui.language),
-                language = ui.language,
-                large = false
-            )
-
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                options.forEachIndexed { index, option ->
-                    val letter = ('A' + index).toString()
-                    OptionPill(
-                        letter = letter,
-                        text = option.ifBlank { "—" },
-                        language = ui.language,
-                        visual = if (selected == letter) OptionVisual.SELECTED else OptionVisual.DEFAULT,
-                        onClick = { vm.selectOption(letter) },
-                        trailing = if (selected == letter) {
-                            {
-                                Icon(
-                                    Icons.Rounded.Check,
-                                    null,
-                                    tint = Indigo,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        } else {
-                            null
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        when {
+                            selected != null -> "Answer saved. You can change it any time before submission."
+                            isExam -> "Tap an option to select it. Unanswered questions are marked skipped."
+                            else -> "Tap an option. Practice saves your score when you submit."
+                        },
+                        style = AppType.BodySmall,
+                        color = InkMuted
                     )
+
+                    if (ui.error != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(DangerSoft)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(ui.error ?: "", style = AppType.BodyTiny, color = Danger)
+                        }
+                    }
                 }
             }
-
-            Text(
-                when {
-                    selected != null -> "Answer saved. You can change it any time before submission."
-                    isExam -> "Tap an option to select it. Unanswered questions are marked skipped."
-                    else -> "Tap an option. Practice saves your score when you submit."
-                },
-                style = AppType.BodyTiny,
-                color = InkMuted
-            )
-
-            if (ui.error != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(DangerSoft)
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    Text(ui.error ?: "", style = AppType.BodyTiny, color = Danger)
-                }
-            }
-
-            Spacer(Modifier.height(2.dp))
         }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Cloud)
-                .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 18.dp),
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -382,12 +395,12 @@ fun QuizScreen(
             ) {
                 Text(
                     "${ui.answeredCount} answered · ${ui.flaggedCount} flagged",
-                    style = AppType.MonoSmall.copy(letterSpacing = 0.2.sp),
+                    style = AppType.BodySmall,
                     color = InkMuted
                 )
                 Text(
                     if (isExam) "Autosaved" else "Practice",
-                    style = AppType.MonoSmall.copy(letterSpacing = 0.2.sp),
+                    style = AppType.BodySmall,
                     color = InkMuted
                 )
             }
@@ -401,6 +414,8 @@ fun QuizScreen(
             shape = RoundedCornerShape(24.dp),
             title = { Text("All questions", style = AppType.Question, color = Navy) },
             text = {
+                val paletteRows = (ui.questions.size + 4) / 5
+                val paletteHeight = (paletteRows * 54 - 8).coerceIn(96, 360).dp
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -418,7 +433,7 @@ fun QuizScreen(
                         columns = GridCells.Fixed(5),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(300.dp),
+                            .height(paletteHeight),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -558,18 +573,14 @@ fun QuizScreen(
                 }
             },
             dismissButton = {
-                Row {
-                    TextButton(onClick = { vm.showLeaveDialog(false) }) {
-                        Text("Cancel", style = AppType.ButtonSmall, color = InkMuted)
+                TextButton(
+                    onClick = {
+                        vm.showLeaveDialog(false)
+                        vm.abandon()
+                        onLeave()
                     }
-                    TextButton(
-                        onClick = {
-                            vm.abandon()
-                            onLeave()
-                        }
-                    ) {
-                        Text("Abandon", style = AppType.ButtonSmall, color = Danger)
-                    }
+                ) {
+                    Text("Abandon", style = AppType.ButtonSmall, color = Danger)
                 }
             }
         )

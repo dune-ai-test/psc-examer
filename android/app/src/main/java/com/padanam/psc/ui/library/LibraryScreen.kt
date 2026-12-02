@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -146,6 +148,8 @@ fun LibraryScreen(
     }
 
     val searching = query.isNotBlank()
+    val searchFocus = remember { FocusRequester() }
+    val listState = rememberLazyListState()
     val week = filtered.filter {
         System.currentTimeMillis() - it.createdAt < 7L * 24 * 60 * 60 * 1000
     }
@@ -173,8 +177,13 @@ fun LibraryScreen(
                 }
                 CircleAction(
                     icon = Icons.Rounded.Search,
-                    contentDescription = "Clear search",
-                    onClick = { query = "" },
+                    contentDescription = "Search library",
+                    onClick = {
+                        scope.launch {
+                            listState.animateScrollToItem(0)
+                            searchFocus.requestFocus()
+                        }
+                    },
                     size = 40.dp
                 )
                 CircleAction(
@@ -188,6 +197,7 @@ fun LibraryScreen(
             }
         }
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -199,7 +209,8 @@ fun LibraryScreen(
                 SearchField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = "Search sets, topics or subjects"
+                    placeholder = "Search sets, topics or subjects",
+                    focusRequester = searchFocus
                 )
             }
 
@@ -530,12 +541,13 @@ fun LibraryScreen(
                             suggestEnabled = newTitle.isNotBlank(),
                             hint = "The main topic is fixed. A blank subtopic defaults to the set name."
                         )
-                        Text(
-                            "The set starts empty. Add questions from its detail screen.",
-                            style = AppType.BodyTiny,
-                            color = InkMuted
-                        )
                     }
+                    Text(
+                        "The set starts empty. Add questions from its detail screen.",
+                        style = AppType.BodyTiny,
+                        color = InkMuted,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

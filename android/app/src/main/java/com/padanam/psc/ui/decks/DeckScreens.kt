@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -425,9 +427,7 @@ fun DeckTopicScreen(
             eyebrow = "Deck topic",
             title = topic?.name ?: "Deck topic",
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-            actions = {
-                CircleAction(Icons.Rounded.ArrowBack, "All decks", onBack)
-            }
+            onBack = onBack
         )
 
         if (topic == null) {
@@ -825,18 +825,24 @@ private fun ColumnScope.RunnerCard(
         }
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .weight(1f)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer {
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
                     translationX = dragX
                     rotationZ = dragX / 55f
                 }
@@ -968,11 +974,13 @@ private fun ColumnScope.RunnerCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("← AGAIN", style = AppType.MonoChip, color = Orange)
-            Text("SWIPE OR TAP", style = AppType.MonoChip, color = InkMuted)
-            Text("GOT IT →", style = AppType.MonoChip, color = SuccessInk)
-        }
+            Text("← AGAIN", style = AppType.MonoMeta, color = Orange)
+            Text("SWIPE OR TAP", style = AppType.MonoMeta, color = InkMuted)
+            Text("GOT IT →", style = AppType.MonoMeta, color = SuccessInk)
+            }
+            }
 
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1005,6 +1013,8 @@ private fun ColumnScope.RunnerCard(
 
         Spacer(Modifier.height(10.dp))
         Spacer(Modifier.navigationBarsPadding())
+            }
+        }
     }
 }
 

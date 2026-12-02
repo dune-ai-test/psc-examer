@@ -160,7 +160,7 @@ fun AdminScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Cloud library", style = AppType.SectionTitle, color = Navy)
                             Text(
-                                "${state.sets.size} sets on the server",
+                                "${plural(state.sets.size, "set")} on the server",
                                 style = AppType.BodyTiny,
                                 color = InkMuted
                             )
@@ -192,7 +192,7 @@ fun AdminScreen(
             item {
                 SectionHeading(
                     title = "Learners",
-                    meta = "${state.users.count { it.role != "admin" }} accounts"
+                    meta = plural(state.users.count { it.role != "admin" }, "account")
                 )
             }
 
@@ -466,7 +466,7 @@ private fun SetCheckRow(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                "${set.subject} · ${set.questions} questions",
+                "${set.subject} · ${plural(set.questions, "question")}",
                 style = AppType.BodyTiny,
                 color = InkMuted,
                 maxLines = 1,
@@ -475,6 +475,9 @@ private fun SetCheckRow(
         }
     }
 }
+
+private fun plural(count: Int, word: String): String =
+    if (count == 1) "$count $word" else "$count ${word}s"
 
 @Composable
 private fun MessageCard(text: String, positive: Boolean) {

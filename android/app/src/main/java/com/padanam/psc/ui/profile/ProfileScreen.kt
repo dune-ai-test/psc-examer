@@ -1,5 +1,6 @@
 package com.padanam.psc.ui.profile
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -107,6 +109,7 @@ fun ProfileScreen(
     val backupOp by appVm.backupOp.collectAsStateWithLifecycle()
     val pendingChanges by appVm.pendingChanges.collectAsStateWithLifecycle()
     val online by appVm.online.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     var editOpen by remember { mutableStateOf(false) }
     var languageOpen by remember { mutableStateOf(false) }
@@ -528,7 +531,7 @@ fun ProfileScreen(
                     )
                     ThinDivider()
                     SettingsRow(
-                        label = "AI & database settings",
+                        label = "Server & app settings",
                         value = "Open",
                         onClick = onOpenSettings
                     )
@@ -722,15 +725,33 @@ fun ProfileScreen(
                         color = InkMuted
                     )
                     Text(
-                        "This is a personal build — feedback goes to the person who built it for you.",
+                        "This is a personal build. Send feedback to the person who built it for you.",
                         style = AppType.BodySmall,
                         color = InkMuted
                     )
                 }
             },
             confirmButton = {
+                TextButton(
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Padanam feedback")
+                            putExtra(
+                                Intent.EXTRA_TEXT,
+                                "Feedback on Padanam v${BuildConfig.VERSION_NAME}:\n\n"
+                            )
+                        }
+                        context.startActivity(Intent.createChooser(intent, "Send feedback"))
+                        helpOpen = false
+                    }
+                ) {
+                    Text("Send feedback", style = AppType.ButtonSmall, color = Indigo)
+                }
+            },
+            dismissButton = {
                 TextButton(onClick = { helpOpen = false }) {
-                    Text("Got it", style = AppType.ButtonSmall, color = Indigo)
+                    Text("Close", style = AppType.ButtonSmall, color = InkMuted)
                 }
             }
         )
@@ -755,7 +776,7 @@ fun ProfileScreen(
                         color = InkMuted
                     )
                     Text(
-                        "The AI provider key stays in Cloudflare. This phone only holds your signed-in session, which is cleared when you sign out.",
+                        "The AI provider key stays on the server. This phone only holds your signed-in session, which is cleared when you sign out.",
                         style = AppType.BodySmall,
                         color = InkMuted
                     )

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -303,7 +304,7 @@ fun ExamSetupScreen(
                         value = "${Format.passMark(selectedCount)} / $selectedCount (40%)"
                     )
                     ThinDivider()
-                    SettingsRow(label = "Answer type", value = "One of A–F")
+                    SettingsRow(label = "Answer type", value = "One option")
                     ThinDivider()
                     SettingsRow(
                         label = "Language",
@@ -431,6 +432,7 @@ fun ExamSetupScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Cloud)
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
