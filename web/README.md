@@ -104,6 +104,41 @@ normal account workspace under `scan:<deckId>:<cardId>` keys. The connection
 string and endpoint are read only by the Pages Function and are never sent to
 the browser or the APK.
 
+### Telegram scanner (optional)
+
+A private Telegram bot can accept forwarded question-paper photos and save the
+extracted result as a question set or as deck cards. It uses the same AI provider
+configured in **Admin console → AI scanning**, and all Telegram code lives in
+the repository-level `telegram/` folder.
+
+Add these Pages secrets and redeploy:
+
+| Name | Value | Secret? |
+| --- | --- | --- |
+| `TELEGRAM_BOT_TOKEN` | token from [@BotFather](https://t.me/BotFather) | **yes** |
+| `TELEGRAM_WEBHOOK_SECRET` | random `A-Z`, `a-z`, `0-9`, `_`, `-`; 16+ characters | **yes** |
+| `TELEGRAM_ADMIN_IDS` | numeric Telegram IDs allowed to use the bot | **yes** |
+| `TELEGRAM_MAX_IMAGES` | optional photos per batch, 1–8 (default 8) | no |
+| `PADANAM_WEB_URL` | optional public origin for the saved-message buttons | no |
+
+The existing account, Neon and AI settings are required. Deck mode also requires
+the scanned deck database above. Register the webhook after deploying:
+
+```
+node telegram/set-webhook.mjs --url https://app.example.com --token <token> --secret <secret>
+```
+
+The bot is a single Pages Function at `/api/telegram`; it does not need a
+separate Worker, Queue or Cron. It stores update dedupe, photo file IDs and
+batch progress in `padanam_telegram_updates`, `padanam_telegram_batches` and
+`padanam_telegram_photos` in the main Neon database. These rows are temporary:
+photos and file IDs are removed after a save, undo or cancel. Extracted question
+sets go to the admin library (`admin:<username>`) and are not assigned to
+learners automatically. Extracted deck cards go to the optional shared deck
+database. The bot rejects group chats and anyone not in `TELEGRAM_ADMIN_IDS`,
+checks Telegram's secret header, and confirms the webhook before doing slow AI
+work. See `telegram/README.md` for setup, commands, limits and troubleshooting.
+
 ### Gemini through Pages
 
 These variables are the fallback. The administrator can save a provider, model
@@ -223,6 +258,10 @@ are created on the first request:
   and write-only API key. Environment variables are the fallback.
 - `padanam_deck_cards` lives in the optional second deck database and holds only
   scanned deck cards.
+- `padanam_telegram_updates`, `padanam_telegram_batches` and
+  `padanam_telegram_photos` hold temporary Telegram bot state in the main
+  database. Photo rows and file IDs are cleaned up after save, undo or cancel;
+  only the extracted text is kept.
 
 Normal sync pulls, merges by id and timestamp, then pushes upserts. An admin
 library backup import replaces the cloud copy authoritatively. Deck backups are
@@ -339,6 +378,8 @@ _routes.json             limits Pages Functions to /api/* requests
 ../functions/api/scan.js Pages Function; reads the saved AI settings or env fallback
 ../functions/api/models.js Pages Function; lists models for the configured provider
 ../functions/api/ai-settings.js Pages Function; admin read/save/reset of AI settings
+../functions/api/telegram.js Pages Function; thin Telegram webhook route
+../telegram/             Telegram bot modules, webhook helper and documentation
 ```
 
 If you change app files after deploying, bump `CACHE` in `sw.js` so returning
@@ -364,3 +405,9 @@ backups or sync payloads.
 Scanned deck cards saved through **Save to decks** are stored in the optional
 second Neon database and are visible to every signed-in account. Their learned
 state is ordinary deck progress and syncs through the account workspace.
+
+Telegram bot photos are downloaded by the Pages Function only for the AI
+request. Their Telegram file IDs are kept temporarily in the bot tables so a
+failed batch can be retried; the photos themselves are never stored in Neon.
+After a save, undo or cancel the file IDs are removed. The extracted questions
+or deck cards are stored like any other Padanam content.

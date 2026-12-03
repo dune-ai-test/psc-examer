@@ -293,7 +293,8 @@ async function runTest(config) {
   return text;
 }
 
-async function runExtract(config, prompt, images) {
+export async function runExtract(config, prompt, images, timeoutMs) {
+  const timeout = Number(timeoutMs) > 0 ? Number(timeoutMs) : 150000;
   if (config.id === 'gemini') {
     const generationConfig = {
       temperature: 0.15,
@@ -324,7 +325,7 @@ async function runExtract(config, prompt, images) {
           generationConfig
         })
       },
-      150000,
+      timeout,
       'Gemini'
     );
 
@@ -360,7 +361,7 @@ async function runExtract(config, prompt, images) {
         messages: [{ role: 'user', content: content }]
       })
     },
-    150000,
+    timeout,
     config.host || 'the endpoint'
   );
 
