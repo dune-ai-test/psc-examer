@@ -172,7 +172,8 @@ async function runBatchStep(context, config, batchId) {
           provider: info.provider,
           model: info.model,
           host: info.host,
-          ready: info.ready
+          ready: info.ready,
+          timeoutMs: info.timeoutMs
         });
       }
     );

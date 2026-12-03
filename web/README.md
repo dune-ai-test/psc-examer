@@ -137,7 +137,9 @@ sets go to the admin library (`admin:<username>`) and are not assigned to
 learners automatically. Extracted deck cards go to the optional shared deck
 database. The bot rejects group chats and anyone not in `TELEGRAM_ADMIN_IDS`,
 checks Telegram's secret header, and confirms the webhook before doing slow AI
-work. See `telegram/README.md` for setup, commands, limits and troubleshooting.
+work. Each photo is capped at 1600 px and gets a 25-second AI timeout, so use a
+fast vision model; reasoning models are usually too slow for the bot. See
+`telegram/README.md` for setup, commands, limits and troubleshooting.
 
 ### Gemini through Pages
 

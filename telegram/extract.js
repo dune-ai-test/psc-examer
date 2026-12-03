@@ -8,7 +8,9 @@
 
 import { MAIN_TOPICS, resolveScanConfig, runExtract } from '../functions/api/scan.js';
 
-const AI_TIMEOUT_MS = 25000;
+const DEFAULT_AI_TIMEOUT_MS = 25000;
+const MAX_AI_TIMEOUT_MS = 27000;
+const MIN_AI_TIMEOUT_MS = 10000;
 const MAX_ITEMS = 600;
 const MAX_IMAGE_BASE64 = 6 * 1024 * 1024;
 
@@ -32,6 +34,7 @@ export async function extractTelegramPage(env, batch, image, pageIndex, pageCoun
     throw new Error('This photo is too large for the scanner. Send a smaller photo or a JPEG/PNG image.');
   }
 
+  const timeoutMs = aiTimeout(env);
   const config = await resolveScanConfig(env);
   if (typeof onConfig === 'function') {
     try {
@@ -39,7 +42,8 @@ export async function extractTelegramPage(env, batch, image, pageIndex, pageCoun
         provider: config.id || '',
         model: config.model || '',
         host: config.host || '',
-        ready: !!config.ready
+        ready: !!config.ready,
+        timeoutMs: timeoutMs
       });
     } catch (err) {
       /* Diagnostics are best effort. */
@@ -53,8 +57,27 @@ export async function extractTelegramPage(env, batch, image, pageIndex, pageCoun
     ? buildDeckPrompt(batch.title_hint, pageIndex, pageCount)
     : buildQuestionPrompt(batch.title_hint, pageIndex, pageCount);
 
-  const raw = await runExtract(config, prompt, [image], AI_TIMEOUT_MS);
+  let raw;
+  try {
+    raw = await runExtract(config, prompt, [image], timeoutMs);
+  } catch (err) {
+    const message = err && err.message ? err.message : '';
+    if (/timed out|aborted/i.test(message)) {
+      throw new Error(
+        'The AI model "' + (config.model || config.id || 'configured model') +
+        '" did not finish within ' + Math.round(timeoutMs / 1000) +
+        's. Switch to a faster vision model in Admin console → AI scanning.'
+      );
+    }
+    throw err;
+  }
   return normalizePage(raw, batch.mode, batch.title_hint);
+}
+
+function aiTimeout(env) {
+  const value = parseInt(env && env.TELEGRAM_AI_TIMEOUT_MS, 10);
+  if (!Number.isFinite(value)) return DEFAULT_AI_TIMEOUT_MS;
+  return Math.max(MIN_AI_TIMEOUT_MS, Math.min(value, MAX_AI_TIMEOUT_MS));
 }
 
 export function mergePageResult(current, page, index) {

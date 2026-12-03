@@ -55,6 +55,8 @@ import {
 import { isTelegramAdmin } from './config.js';
 
 const IMAGE_MIME = /^image\/(jpeg|jpg|png|webp)$/i;
+const PHOTO_MAX_SIDE = 1600;
+const PHOTO_MIN_SIDE = 1280;
 const DENY_TTL_MS = 10 * 60 * 1000;
 const deniedChats = new Map();
 
@@ -216,10 +218,12 @@ async function handleMessage(context, config, message) {
 }
 
 function pickPhoto(message) {
-  const photos = Array.isArray(message.photo) ? message.photo : [];
+  const photos = Array.isArray(message.photo) ? message.photo.filter(function (item) {
+    return item && item.file_id;
+  }) : [];
   if (photos.length) {
-    const best = photos[photos.length - 1];
-    if (!best || !best.file_id) return null;
+    const best = pickPhotoSize(photos);
+    if (!best) return null;
     return {
       messageId: message.message_id,
       fileId: best.file_id,
@@ -247,6 +251,29 @@ function pickPhoto(message) {
   }
 
   return null;
+}
+
+function pickPhotoSize(photos) {
+  const sorted = photos.slice().sort(function (a, b) {
+    return photoSide(a) - photoSide(b);
+  });
+  const under = sorted.filter(function (item) {
+    return photoSide(item) <= PHOTO_MAX_SIDE;
+  });
+  const best = under.length ? under[under.length - 1] : sorted[0];
+  if (!best) return null;
+
+  if (photoSide(best) < PHOTO_MIN_SIDE) {
+    const over = sorted.filter(function (item) {
+      return photoSide(item) > PHOTO_MAX_SIDE;
+    });
+    if (over.length) return over[0];
+  }
+  return best;
+}
+
+function photoSide(photo) {
+  return Math.max(Number(photo && photo.width) || 0, Number(photo && photo.height) || 0);
 }
 
 /* ── Callback buttons ─────────────────────────────────── */

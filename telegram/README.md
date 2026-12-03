@@ -73,6 +73,7 @@ redeploy:
 | `TELEGRAM_WEBHOOK_SECRET` | yes | random `A-Z`, `a-z`, `0-9`, `_`, `-`; at least 16 characters |
 | `TELEGRAM_ADMIN_IDS` | yes | numeric Telegram IDs, separated by spaces or commas |
 | `TELEGRAM_MAX_IMAGES` | no | photos per batch, 1–8; default 8 |
+| `TELEGRAM_AI_TIMEOUT_MS` | no | AI timeout per photo, 10000–27000 ms; default 25000 |
 | `PADANAM_WEB_URL` | no | public app origin used for buttons, for example `https://padanam.example.com` |
 
 `TELEGRAM_ADMIN_IDS` is an allow-list. A non-admin who messages the bot gets a
@@ -158,13 +159,18 @@ and also works after the status message is replaced.
 - A batch waits at most 10 minutes for a mode choice. After that the buttons
   report that the batch expired.
 - Up to 8 photos are read per batch by default. Additional photos are ignored.
-- Telegram's largest `message.photo` size is used. JPEG, PNG and WebP documents
-  are also accepted. Telegram bots can download files up to 20 MB, but the
-  scanner accepts at most 6 MB of base64 image data (about 4.5 MB of JPEG/PNG
-  bytes), so very large photos are rejected with a clear message.
+- The largest Telegram `message.photo` size up to 1600 px on its longest side is
+  used, matching the web scanner. If the next size down would be smaller than
+  1280 px, the next larger size is used instead so text stays readable. JPEG,
+  PNG and WebP documents are also accepted. Telegram bots can download files up
+  to 20 MB, but the scanner accepts at most 6 MB of base64 image data (about
+  4.5 MB of JPEG/PNG bytes), so very large photos are rejected with a clear
+  message.
 - Each photo is sent to the AI provider in its own request with a 25-second
-  timeout. The page results are merged and duplicate questions/cards are
-  removed before saving.
+  timeout (`TELEGRAM_AI_TIMEOUT_MS`, up to 27 seconds). The page results are
+  merged and duplicate questions/cards are removed before saving. Use a fast
+  vision model such as `gemini-2.5-flash`; reasoning models often need more than
+  25 seconds for a dense page.
 - Question-set mode writes a normal set payload to `padanam_sets` under the
   `admin:<username>` workspace with `source: "scan"`. Question IDs are `q_1`,
   `q_2`, … and each question keeps the four-option English/Malayalam shape used
@@ -210,6 +216,7 @@ and also works after the status message is replaced.
 | “Could not start the extraction task” | The function's self-request to `/api/telegram?task=...` failed. Check that the deployment URL is reachable and that Cloudflare Access is not blocking internal requests |
 | “The scanning provider is not configured” | Save the AI provider in **Admin console → AI scanning**, or set the `SCAN_PROVIDER` variables |
 | Deck mode says the deck database is missing | Set `DECK_NEON_CONNECTION_STRING` (and redeploy) |
+| “The AI model … did not finish within 25s” | Switch to a faster vision model in **Admin console → AI scanning** (Gemini 2.5 Flash is recommended), send a tighter crop, or raise `TELEGRAM_AI_TIMEOUT_MS` up to 27000. Reasoning models are usually too slow for the bot |
 | “No multiple-choice questions were found” | Send a sharper photo, crop to the questions, or use deck mode for Q&A pages |
 | `/retry` says the photos are gone | Failed photos are cleaned up after 24 hours; send them again |
 | A mode button says the batch expired | The 10-minute collection window passed; send the photos again |

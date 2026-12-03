@@ -111,6 +111,9 @@ export function logsText(batch, events) {
   ];
 
   const items = Array.isArray(events) ? events : [];
+  if (/timed out|did not finish within/i.test(batch.last_error || '')) {
+    lines.push('', 'The AI call hit the bot\'s time limit. Switch to a faster vision model in Admin console → AI scanning, or send a tighter crop.');
+  }
   if (!items.length) {
     lines.push('', 'No events recorded yet. Send /logs again after the next attempt.');
     return lines.join('\n');
