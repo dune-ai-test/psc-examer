@@ -89,6 +89,10 @@ redeploy:
 reply containing their numeric ID; add that ID to the list and redeploy. Keep
 the bot in private chats only. Groups and channels are rejected.
 
+These values belong to the Pages project. The optional queue Worker does not
+inherit them: Pages and Workers do not share variables or secrets. Add the same
+values to the Worker separately when you enable it in step 4.
+
 Generate a webhook secret with any password manager or:
 
 ```
@@ -133,48 +137,77 @@ configured, otherwise `503` with a message naming the missing setting. It never
 returns the token, secret or admin IDs. `"queue": true` means the Pages project
 is using the queue consumer Worker; `false` means the 25-second Pages chain.
 
-### 4. Optional: allow 1–2 minute AI calls with a Queue consumer
+### 4. Optional: allow 1–2 minute AI calls with a queue consumer
 
 Pages Functions can produce to a queue but cannot consume one, so this step adds
-a small consumer Worker. The Telegram webhook URL does not change.
+a small consumer Worker. The Telegram webhook URL does not change, and the bot
+keeps working without this step.
 
-1. Create the queue once:
+Pages and Workers do not share variables or secrets. Every value the Worker
+needs must be added to the Worker separately, even when it is already set on the
+Pages project.
+
+1. Create the queue in **Workers & Pages → Queues → Create queue** with the name
+   `padanam-telegram-tasks` and the default settings. With Wrangler:
 
    ```
    npx wrangler queues create padanam-telegram-tasks
    ```
 
-2. Give the Worker the same secrets as the Pages project. From `telegram/`:
+2. Deploy the consumer Worker. Do not use the dashboard's Quick Edit: the Worker
+   imports files from `telegram/` and `functions/`, so it must be built from the
+   repository.
+
+   **Dashboard (Workers Builds):**
+
+   - **Workers & Pages → Create → Worker → Connect to Git**
+   - Repository `dune-ai-test/psc-examer`, branch `telegram-bot`
+   - Worker name: `padanam-telegram-tasks`
+   - **Root directory:** `telegram`
+   - Build command: leave empty
+   - Deploy command: `npx wrangler deploy`
+
+   `telegram/wrangler.toml` creates the queue consumer and producer bindings and
+   sets `TELEGRAM_AI_TIMEOUT_MS=120000` and `TELEGRAM_TASK_RUNTIME=worker`.
+
+   **Wrangler CLI:** from `telegram/`, run:
 
    ```
-   npx wrangler secret put TELEGRAM_BOT_TOKEN
-   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
-   npx wrangler secret put TELEGRAM_ADMIN_IDS
-   npx wrangler secret put NEON_CONNECTION_STRING
-   npx wrangler secret put AUTH_SECRET
-   npx wrangler secret put ADMIN_USERNAME
-   npx wrangler secret put ADMIN_PASSWORD
-   npx wrangler secret put DECK_NEON_CONNECTION_STRING   # deck mode only
-   npx wrangler secret put PADANAM_WEB_URL
+   npx wrangler deploy
+   ```
+
+   On Windows PowerShell, use `npx.cmd` if `npx` is blocked by the execution
+   policy.
+
+3. Add the Worker secrets in **Worker → Settings → Variables and Secrets**
+   (type **Secret**):
+
+   ```
+   TELEGRAM_BOT_TOKEN
+   TELEGRAM_WEBHOOK_SECRET
+   TELEGRAM_ADMIN_IDS
+   NEON_CONNECTION_STRING
+   AUTH_SECRET                   # question-set mode
+   ADMIN_USERNAME                # question-set mode
+   ADMIN_PASSWORD                # question-set mode
+   DECK_NEON_CONNECTION_STRING   # deck mode
+   PADANAM_WEB_URL               # recommended; enables the "Open" buttons
    ```
 
    Add `GEMINI_API_KEY` or `OPENAI_API_KEY` only if the key is stored in
    Cloudflare variables instead of **Admin console → AI scanning**. Add
    `NEON_HTTP_ENDPOINT`, `DECK_NEON_HTTP_ENDPOINT` or `TELEGRAM_MAX_IMAGES` only
-   when the Pages project uses them. Question-set mode never needs the deck
-   secret; deck mode does not need the account secrets for saving, but they are
-   harmless to include.
+   when the Pages project uses them.
 
-3. Deploy the consumer:
+   Do not add `TELEGRAM_TASK_RUNTIME` or `TELEGRAM_AI_TIMEOUT_MS` in the
+   dashboard, and do not create a separate `TELEGRAM_TASKS` binding in the
+   Worker UI; `telegram/wrangler.toml` already configures them. Prefer
+   **Secret** over a plain variable because secrets survive future deployments,
+   while plain variables may be overwritten by `wrangler.toml`.
 
-   ```
-   cd telegram
-   npx wrangler deploy
-   ```
-
-   `telegram/wrangler.toml` sets `TELEGRAM_AI_TIMEOUT_MS=120000` and
-   `TELEGRAM_TASK_RUNTIME=worker`. Raise the timeout to at most `180000` if the
-   model needs more time.
+   Add these secrets before completing step 4. A Worker without secrets logs
+   "not configured" and acknowledges queue messages, so those tasks are dropped
+   until the lease expires and a recovery pass retries them.
 
 4. In **Cloudflare Pages → your project → Settings → Bindings**, add a **Queue**
    producer:
@@ -182,12 +215,16 @@ a small consumer Worker. The Telegram webhook URL does not change.
    - Variable name: `TELEGRAM_TASKS`
    - Queue: `padanam-telegram-tasks`
 
-   Redeploy the Pages project. New tasks are enqueued instead of using the
-   25-second Pages chain.
+   Create a **new Pages deployment** (Deployments → Retry deployment, or push a
+   commit). Existing deployments do not receive new bindings. New tasks are then
+   enqueued instead of using the 25-second Pages chain.
 
-`/logs` shows `timeoutMs=120000` in the `ai.start` event when the queue path is
-active. The queue consumer has a 15-minute wall-clock limit, so a 1–2 minute AI
-call is safe.
+5. Verify. `/api/telegram` reports `"queue": true` once the Pages binding is
+   live. After a photo, `/logs` shows `timeoutMs=120000` in the `ai.start` event.
+   Worker logs are under **Workers & Pages → padanam-telegram-tasks → Logs**. The
+   queue consumer has a 15-minute wall-clock limit, so a 1–2 minute AI call is
+   safe. Raise the timeout in `telegram/wrangler.toml` to at most `180000` and
+   redeploy the Worker if the model needs more time.
 
 ### 5. Check it
 
