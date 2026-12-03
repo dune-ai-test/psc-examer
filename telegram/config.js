@@ -16,6 +16,7 @@ export function telegramConfig(env, requestUrl) {
   const maxImages = clampInt(env && env.TELEGRAM_MAX_IMAGES, 1, MAX_IMAGES, MAX_IMAGES);
   const database = databaseConfig(env);
   const deckDatabase = deckDatabaseConfig(env);
+  const worker = String(env && env.TELEGRAM_TASK_RUNTIME || '').toLowerCase() === 'worker';
 
   let origin = normalizeOrigin(env && env.PADANAM_WEB_URL);
   if (!origin) {
@@ -27,17 +28,19 @@ export function telegramConfig(env, requestUrl) {
   }
 
   const errors = [];
-  if (!token) errors.push('Set TELEGRAM_BOT_TOKEN in Cloudflare Pages.');
+  if (!token) errors.push('Set TELEGRAM_BOT_TOKEN in the Pages project and the Telegram Worker.');
   if (!secret) {
-    errors.push('Set TELEGRAM_WEBHOOK_SECRET in Cloudflare Pages.');
+    errors.push('Set TELEGRAM_WEBHOOK_SECRET in the Pages project and the Telegram Worker.');
   } else if (secret.length < MIN_WEBHOOK_SECRET) {
     errors.push('TELEGRAM_WEBHOOK_SECRET must be at least ' + MIN_WEBHOOK_SECRET + ' characters.');
   } else if (!/^[A-Za-z0-9_-]+$/.test(secret)) {
     errors.push('TELEGRAM_WEBHOOK_SECRET may only use letters, numbers, underscores and dashes.');
   }
-  if (!adminIds.length) errors.push('Set TELEGRAM_ADMIN_IDS to the numeric Telegram IDs allowed to use the bot.');
+  if (!adminIds.length) {
+    errors.push('Set TELEGRAM_ADMIN_IDS in the Pages project and the Telegram Worker.');
+  }
   if (!database.configured) {
-    errors.push(database.error || 'Set NEON_CONNECTION_STRING in Cloudflare Pages.');
+    errors.push(database.error || 'Set NEON_CONNECTION_STRING in the Pages project and the Telegram Worker.');
   }
 
   return {
@@ -48,6 +51,13 @@ export function telegramConfig(env, requestUrl) {
     origin: origin,
     database: database,
     deckDatabase: deckDatabase,
+    queue: !!(env && env.TELEGRAM_TASKS),
+    /*
+     * The queue consumer may wait up to three minutes for the AI provider.
+     * Keep its batch lease longer than the slowest task so a recovery pass
+     * cannot start a duplicate extraction while the first one is running.
+     */
+    batchLeaseMs: worker ? 5 * 60 * 1000 : 50 * 1000,
     errors: errors,
     configured: errors.length === 0
   };
@@ -65,6 +75,7 @@ export function publicTelegramStatus(config) {
     maxImages: config.maxImages,
     admins: config.adminIds.length,
     deckDatabase: config.deckDatabase.configured,
+    queue: !!config.queue,
     error: config.errors.join(' ')
   };
 }

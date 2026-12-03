@@ -9,20 +9,28 @@ result.
 This folder contains all Telegram-specific code. The only file outside it is the
 thin Pages Function at `functions/api/telegram.js`.
 
-## Why there is no separate Worker
+## Architecture
 
-The bot runs as a Cloudflare Pages Function at `/api/telegram`. Pages Functions
-have a short background budget, so the webhook does only fast work:
+The webhook is a Cloudflare Pages Function at `/api/telegram`. It stores the
+Telegram update in Neon and returns `200` immediately. Slow work runs in one of
+two modes:
 
-1. Store the Telegram update in Neon and return `200` immediately.
-2. Schedule a short internal `?task=prompt` or `?task=run` request.
-3. Each task does one bounded step, saves its state in Neon, and schedules the
-   next task.
-4. A processing lease and a recovery task pick up a dropped link. Telegram
-   retries are deduplicated by `update_id`.
+- **Pages task chain (default).** Each `?task=` request does one bounded step,
+  saves its state in Neon, and schedules the next one. The AI call is limited to
+  25 seconds so the task fits inside the Pages `waitUntil` budget.
+- **Queue consumer Worker (optional, for 1–2 minute AI calls).** When the Pages
+  project has a queue producer binding named `TELEGRAM_TASKS`, every task is
+  enqueued instead. The `telegram/worker.js` consumer runs the same task code
+  with a 120-second AI timeout (configurable up to 180 seconds) and the queue's
+  15-minute wall-clock budget.
 
-No Worker, Queue or Cron is required. The durable state lives in the main Neon
-database in three tables that are created automatically:
+Without the queue binding the bot keeps working exactly as before. With it, the
+webhook stays on Pages and only the slow extraction moves to the Worker. The
+queue is optional and fits the Workers Free plan (10,000 operations per day
+included).
+
+The durable state lives in the main Neon database in tables that are created
+automatically:
 
 - `padanam_telegram_updates` — webhook dedupe and retry state.
 - `padanam_telegram_batches` — the open photo batch, chosen mode, progress,
@@ -73,7 +81,8 @@ redeploy:
 | `TELEGRAM_WEBHOOK_SECRET` | yes | random `A-Z`, `a-z`, `0-9`, `_`, `-`; at least 16 characters |
 | `TELEGRAM_ADMIN_IDS` | yes | numeric Telegram IDs, separated by spaces or commas |
 | `TELEGRAM_MAX_IMAGES` | no | photos per batch, 1–8; default 8 |
-| `TELEGRAM_AI_TIMEOUT_MS` | no | AI timeout per photo, 10000–27000 ms; default 25000 |
+| `TELEGRAM_AI_TIMEOUT_MS` | no | AI timeout per photo. Pages default 25000, maximum 27000; the Worker defaults to 120000, maximum 180000 |
+| `TELEGRAM_TASK_RUNTIME` | no | set to `worker` only in `telegram/wrangler.toml`; do not set it on Pages |
 | `PADANAM_WEB_URL` | no | public app origin used for buttons, for example `https://padanam.example.com` |
 
 `TELEGRAM_ADMIN_IDS` is an allow-list. A non-admin who messages the bot gets a
@@ -121,9 +130,66 @@ never prints the token or the secret.
 Open `https://padanam.example.com/api/telegram` in a browser to see a safe
 configuration summary. It returns `200` when the bot and its Neon database are
 configured, otherwise `503` with a message naming the missing setting. It never
-returns the token, secret or admin IDs.
+returns the token, secret or admin IDs. `"queue": true` means the Pages project
+is using the queue consumer Worker; `false` means the 25-second Pages chain.
 
-### 4. Check it
+### 4. Optional: allow 1–2 minute AI calls with a Queue consumer
+
+Pages Functions can produce to a queue but cannot consume one, so this step adds
+a small consumer Worker. The Telegram webhook URL does not change.
+
+1. Create the queue once:
+
+   ```
+   npx wrangler queues create padanam-telegram-tasks
+   ```
+
+2. Give the Worker the same secrets as the Pages project. From `telegram/`:
+
+   ```
+   npx wrangler secret put TELEGRAM_BOT_TOKEN
+   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+   npx wrangler secret put TELEGRAM_ADMIN_IDS
+   npx wrangler secret put NEON_CONNECTION_STRING
+   npx wrangler secret put AUTH_SECRET
+   npx wrangler secret put ADMIN_USERNAME
+   npx wrangler secret put ADMIN_PASSWORD
+   npx wrangler secret put DECK_NEON_CONNECTION_STRING   # deck mode only
+   npx wrangler secret put PADANAM_WEB_URL
+   ```
+
+   Add `GEMINI_API_KEY` or `OPENAI_API_KEY` only if the key is stored in
+   Cloudflare variables instead of **Admin console → AI scanning**. Add
+   `NEON_HTTP_ENDPOINT`, `DECK_NEON_HTTP_ENDPOINT` or `TELEGRAM_MAX_IMAGES` only
+   when the Pages project uses them. Question-set mode never needs the deck
+   secret; deck mode does not need the account secrets for saving, but they are
+   harmless to include.
+
+3. Deploy the consumer:
+
+   ```
+   cd telegram
+   npx wrangler deploy
+   ```
+
+   `telegram/wrangler.toml` sets `TELEGRAM_AI_TIMEOUT_MS=120000` and
+   `TELEGRAM_TASK_RUNTIME=worker`. Raise the timeout to at most `180000` if the
+   model needs more time.
+
+4. In **Cloudflare Pages → your project → Settings → Bindings**, add a **Queue**
+   producer:
+
+   - Variable name: `TELEGRAM_TASKS`
+   - Queue: `padanam-telegram-tasks`
+
+   Redeploy the Pages project. New tasks are enqueued instead of using the
+   25-second Pages chain.
+
+`/logs` shows `timeoutMs=120000` in the `ai.start` event when the queue path is
+active. The queue consumer has a 15-minute wall-clock limit, so a 1–2 minute AI
+call is safe.
+
+### 5. Check it
 
 1. Open a private chat with the bot and send `/start`.
 2. Send `/id`; the reply shows the chat and user IDs.
@@ -166,11 +232,12 @@ and also works after the status message is replaced.
   to 20 MB, but the scanner accepts at most 6 MB of base64 image data (about
   4.5 MB of JPEG/PNG bytes), so very large photos are rejected with a clear
   message.
-- Each photo is sent to the AI provider in its own request with a 25-second
-  timeout (`TELEGRAM_AI_TIMEOUT_MS`, up to 27 seconds). The page results are
-  merged and duplicate questions/cards are removed before saving. Use a fast
-  vision model such as `gemini-2.5-flash`; reasoning models often need more than
-  25 seconds for a dense page.
+- Each photo is sent to the AI provider in its own request. The Pages fallback
+  uses a 25-second timeout (`TELEGRAM_AI_TIMEOUT_MS`, up to 27 seconds). The
+  queue Worker defaults to 120 seconds and accepts up to 180 seconds, which is
+  enough for slower reasoning models. The page results are merged and duplicate
+  questions/cards are removed before saving. `gemini-2.5-flash` is still the
+  fastest option for dense pages.
 - Question-set mode writes a normal set payload to `padanam_sets` under the
   `admin:<username>` workspace with `source: "scan"`. Question IDs are `q_1`,
   `q_2`, … and each question keeps the four-option English/Malayalam shape used
@@ -193,15 +260,18 @@ and also works after the status message is replaced.
 - The same `file_unique_id` cannot be added twice to one batch.
 - The internal task endpoint requires an HMAC-like token derived from the bot
   token and webhook secret. It is not a public recovery endpoint.
+- Queue delivery is at least once. The batch lease and `update_id` dedupe make a
+  duplicate task or callback harmless.
 - A lost task is recovered when the lease expires. Any later Telegram update
   schedules a recovery pass; `/status` is a convenient way to nudge it.
-- A batch that fails repeatedly (five dropped task attempts) is marked failed
-  rather than retrying forever. The saved photos remain available for `/retry`.
+- In the Pages fallback, a batch that fails repeatedly (five dropped task
+  attempts) is marked failed rather than retrying forever. In both modes the
+  saved photos remain available for `/retry`.
 - If the AI provider returns invalid JSON, marks no usable questions or times
   out, the failure message includes the reason and a **Retry** button.
 - `/logs` shows the last stages for the batch, including whether the failure was
   during Telegram file download, the AI request or the Padanam save. The same
-  structured events are written to the Pages Function logs.
+  structured events are written to the Pages Function or queue Worker logs.
 - If the import is saved but the Telegram confirmation cannot be sent, the batch
   is still marked done. Use `/status` or `/undo` later.
 
@@ -213,10 +283,13 @@ and also works after the status message is replaced.
 | Telegram says the webhook returned `401` | `TELEGRAM_WEBHOOK_SECRET` does not match the `secret_token` used by `set-webhook.mjs` |
 | Bot does not answer at all | Run `node telegram/set-webhook.mjs --info`; check `last_error_message` and the Pages Function logs |
 | Photos arrive but no mode buttons appear | Check the Pages logs for `prompt`; send `/status`, then try again |
-| “Could not start the extraction task” | The function's self-request to `/api/telegram?task=...` failed. Check that the deployment URL is reachable and that Cloudflare Access is not blocking internal requests |
-| “The scanning provider is not configured” | Save the AI provider in **Admin console → AI scanning**, or set the `SCAN_PROVIDER` variables |
-| Deck mode says the deck database is missing | Set `DECK_NEON_CONNECTION_STRING` (and redeploy) |
-| “The AI model … did not finish within 25s” | Switch to a faster vision model in **Admin console → AI scanning** (Gemini 2.5 Flash is recommended), send a tighter crop, or raise `TELEGRAM_AI_TIMEOUT_MS` up to 27000. Reasoning models are usually too slow for the bot |
+| “Could not start the extraction task” | The Pages fallback self-request to `/api/telegram?task=...` failed. Check that the deployment URL is reachable and that Cloudflare Access is not blocking internal requests. With the queue enabled, check the queue and Worker instead |
+| Photos arrive but extraction never starts | Check that the `TELEGRAM_TASKS` queue producer exists in Pages, the queue name is `padanam-telegram-tasks`, and the Worker is deployed |
+| Worker logs say “not configured” | Set the same secrets on the Worker with `npx wrangler secret put ...` |
+| “The scanning provider is not configured” | Save the AI provider in **Admin console → AI scanning**, or set the `SCAN_PROVIDER` variables. The Worker also needs the provider key when it is stored only in Cloudflare variables |
+| Deck mode says the deck database is missing | Set `DECK_NEON_CONNECTION_STRING` on both Pages and the Worker (and redeploy) |
+| “The AI model … did not finish within 25s” | The Pages fallback hit its limit. Enable the queue Worker, or raise `TELEGRAM_AI_TIMEOUT_MS` up to 27000 on Pages and up to 180000 on the Worker. A faster model still helps |
+| “The AI model … did not finish within 120s” | The Worker hit its configured limit. Raise `TELEGRAM_AI_TIMEOUT_MS` on the Worker (maximum 180000), check the provider/gateway status, or switch to a faster model |
 | “No multiple-choice questions were found” | Send a sharper photo, crop to the questions, or use deck mode for Q&A pages |
 | `/retry` says the photos are gone | Failed photos are cleaned up after 24 hours; send them again |
 | A mode button says the batch expired | The 10-minute collection window passed; send the photos again |
@@ -235,8 +308,11 @@ npx wrangler pages dev web
 
 Telegram requires a public HTTPS webhook, so local testing usually needs a
 tunnel such as `cloudflared` or `ngrok`. Point `set-webhook.mjs` at the tunnel
-URL. The internal task flow uses the request URL, so it works through the same
-tunnel.
+URL. Without a local `TELEGRAM_TASKS` queue producer, the internal task flow
+uses the request URL and works through the same tunnel. To test the queue
+consumer, run `npx wrangler dev` from `telegram/` in a second terminal; Wrangler
+does not support a Pages producer and a Worker consumer on the same queue in one
+local session.
 
 ## Files
 
@@ -247,10 +323,13 @@ telegram/db.js           Neon state, leases, cleanup and dedupe
 telegram/extract.js      page prompts, AI calls and normalization
 telegram/import.js       set/deck writes, undo and tombstones
 telegram/ui.js           message text, buttons and status edits
-telegram/dispatch.js     authenticated internal task requests
+telegram/queue.js        queue producer helper
+telegram/dispatch.js     queue-first task dispatch with internal HTTP fallback
 telegram/flow.js         update and callback handling
 telegram/tasks.js        prompt, per-photo extraction and recovery tasks
 telegram/webhook.js      Pages Function entry point
+telegram/worker.js       queue consumer entry point
+telegram/wrangler.toml   queue consumer Worker configuration
 telegram/set-webhook.mjs webhook registration helper
 functions/api/telegram.js thin Pages Function route
 ```

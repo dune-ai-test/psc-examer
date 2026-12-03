@@ -1,0 +1,23 @@
+name = "padanam-telegram-tasks"
+main = "worker.js"
+compatibility_date = "2026-12-03"
+workers_dev = false
+
+# The Pages project must bind the same queue as TELEGRAM_TASKS.
+# See telegram/README.md for the dashboard steps.
+[vars]
+TELEGRAM_TASK_RUNTIME = "worker"
+TELEGRAM_AI_TIMEOUT_MS = "120000"
+
+[[queues.producers]]
+binding = "TELEGRAM_TASKS"
+queue = "padanam-telegram-tasks"
+
+[[queues.consumers]]
+queue = "padanam-telegram-tasks"
+max_batch_size = 1
+max_batch_timeout = 0
+max_retries = 3
+
+[observability]
+enabled = true

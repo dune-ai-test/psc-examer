@@ -9,7 +9,8 @@
 import { MAIN_TOPICS, resolveScanConfig, runExtract } from '../functions/api/scan.js';
 
 const DEFAULT_AI_TIMEOUT_MS = 25000;
-const MAX_AI_TIMEOUT_MS = 27000;
+const PAGES_MAX_AI_TIMEOUT_MS = 27000;
+const WORKER_MAX_AI_TIMEOUT_MS = 180000;
 const MIN_AI_TIMEOUT_MS = 10000;
 const MAX_ITEMS = 600;
 const MAX_IMAGE_BASE64 = 6 * 1024 * 1024;
@@ -75,9 +76,11 @@ export async function extractTelegramPage(env, batch, image, pageIndex, pageCoun
 }
 
 function aiTimeout(env) {
+  const worker = String(env && env.TELEGRAM_TASK_RUNTIME || '').toLowerCase() === 'worker';
+  const max = worker ? WORKER_MAX_AI_TIMEOUT_MS : PAGES_MAX_AI_TIMEOUT_MS;
   const value = parseInt(env && env.TELEGRAM_AI_TIMEOUT_MS, 10);
-  if (!Number.isFinite(value)) return DEFAULT_AI_TIMEOUT_MS;
-  return Math.max(MIN_AI_TIMEOUT_MS, Math.min(value, MAX_AI_TIMEOUT_MS));
+  if (!Number.isFinite(value)) return Math.min(DEFAULT_AI_TIMEOUT_MS, max);
+  return Math.max(MIN_AI_TIMEOUT_MS, Math.min(value, max));
 }
 
 export function mergePageResult(current, page, index) {

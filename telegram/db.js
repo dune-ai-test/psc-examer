@@ -357,13 +357,16 @@ export async function claimBatchMode(config, batchId, mode, now) {
 }
 
 export async function claimBatchRun(config, batchId, now) {
+  const leaseMs = Number(config && config.batchLeaseMs) > 0
+    ? Number(config.batchLeaseMs)
+    : BATCH_LEASE_MS;
   const result = await neonQuery(
     config.database,
     'UPDATE padanam_telegram_batches SET lease_until_ms = $2, ' +
       'attempts = attempts + 1, updated_ms = $3 ' +
       'WHERE id = $1 AND status = \'processing\' AND attempts < ' + MAX_TASK_ATTEMPTS +
       ' AND lease_until_ms < $4 RETURNING *',
-    [batchId, now + BATCH_LEASE_MS, now, now]
+    [batchId, now + leaseMs, now, now]
   );
   return batchFromRow(rows(result)[0]);
 }

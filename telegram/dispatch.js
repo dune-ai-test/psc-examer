@@ -1,13 +1,14 @@
 /* =========================================================
    Padanam — internal task dispatch
-   A Pages Function has no Queue consumer, so the webhook
-   schedules short internal requests. Each request returns 202
-   immediately and processes one bounded step in waitUntil.
-   The chain keeps every step inside the platform budget and
-   the durable lease makes a dropped link recoverable.
+   When TELEGRAM_TASKS is bound, tasks go to the queue consumer
+   Worker for long AI calls. Otherwise the webhook falls back
+   to short internal requests, each processing one bounded step
+   in waitUntil. The durable lease makes a dropped link
+   recoverable in both modes.
    ========================================================= */
 
 import { sha256, tokensMatch } from '../functions/_shared.js';
+import { enqueueTelegramTask } from './queue.js';
 
 export async function telegramTaskToken(config) {
   return sha256('padanam-telegram-task:' + config.token + ':' + config.secret);
@@ -21,6 +22,9 @@ export async function isTelegramTaskRequest(request, config) {
 }
 
 export async function dispatchTelegramTask(context, config, task, batchId) {
+  const queued = await enqueueTelegramTask(context && context.env, task, batchId);
+  if (queued) return true;
+
   let url;
   try {
     url = new URL(context.request.url);

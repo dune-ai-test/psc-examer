@@ -128,18 +128,22 @@ the scanned deck database above. Register the webhook after deploying:
 node telegram/set-webhook.mjs --url https://app.example.com --token <token> --secret <secret>
 ```
 
-The bot is a single Pages Function at `/api/telegram`; it does not need a
-separate Worker, Queue or Cron. It stores update dedupe, photo file IDs and
-batch progress in `padanam_telegram_updates`, `padanam_telegram_batches` and
-`padanam_telegram_photos` in the main Neon database. These rows are temporary:
-photos and file IDs are removed after a save, undo or cancel. Extracted question
-sets go to the admin library (`admin:<username>`) and are not assigned to
-learners automatically. Extracted deck cards go to the optional shared deck
-database. The bot rejects group chats and anyone not in `TELEGRAM_ADMIN_IDS`,
-checks Telegram's secret header, and confirms the webhook before doing slow AI
-work. Each photo is capped at 1600 px and gets a 25-second AI timeout, so use a
-fast vision model; reasoning models are usually too slow for the bot. See
-`telegram/README.md` for setup, commands, limits and troubleshooting.
+The bot's webhook is a Pages Function at `/api/telegram`. By default it uses a
+chain of short Pages tasks with a 25-second AI timeout. For 1–2 minute AI calls,
+add the optional queue consumer Worker in `telegram/worker.js`: the Pages
+project enqueues tasks through the `TELEGRAM_TASKS` binding, and the Worker runs
+the extraction with a 120-second timeout (configurable to 180). If the queue
+binding is absent, the Pages chain keeps working. The bot stores update dedupe,
+photo file IDs and batch progress in `padanam_telegram_updates`,
+`padanam_telegram_batches` and `padanam_telegram_photos` in the main Neon
+database. These rows are temporary: photos and file IDs are removed after a
+save, undo or cancel. Extracted question sets go to the admin library
+(`admin:<username>`) and are not assigned to learners automatically. Extracted
+deck cards go to the optional shared deck database. The bot rejects group chats
+and anyone not in `TELEGRAM_ADMIN_IDS`, checks Telegram's secret header, and
+confirms the webhook before doing slow AI work. Each photo is capped at 1600 px.
+See `telegram/README.md` for the queue Worker setup, commands, limits and
+troubleshooting.
 
 ### Gemini through Pages
 
