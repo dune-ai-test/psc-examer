@@ -168,7 +168,8 @@ export function failureMessage(batchId, error) {
       '',
       cleanError(error) || 'The AI provider did not return usable content.',
       '',
-      'Tap Retry to read the same photos again, or send new photos.'
+      'Tap Retry to read the same photos again, or send new photos.',
+      'Send /logs to see which step failed.'
     ].join('\n'),
     keyboard: inlineKeyboard([
       [callbackButton('Retry', 'retry:' + batchId)],
