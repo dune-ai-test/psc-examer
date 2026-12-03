@@ -317,6 +317,7 @@ and also works after the status message is replaced.
 | Symptom | Check |
 | --- | --- |
 | `/api/telegram` returns `503` | Add the missing secret named in the response; redeploy |
+| `/api/telegram` shows `"queue": false` | The live Pages deployment has no `TELEGRAM_TASKS` queue producer. Add it to the Pages project environment you use (**Production** or **Preview**), then create a new deployment. Deploying the Worker alone does not change this flag |
 | Telegram says the webhook returned `401` | `TELEGRAM_WEBHOOK_SECRET` does not match the `secret_token` used by `set-webhook.mjs` |
 | Bot does not answer at all | Run `node telegram/set-webhook.mjs --info`; check `last_error_message` and the Pages Function logs |
 | Photos arrive but no mode buttons appear | Check the Pages logs for `prompt`; send `/status`, then try again |
