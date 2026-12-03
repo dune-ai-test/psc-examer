@@ -30,6 +30,9 @@ database in three tables that are created automatically:
 - `padanam_telegram_photos` — the Telegram file IDs for the current batch.
   These rows are deleted after a successful import, undo or cancel. They are
   kept only while a failed batch can be retried.
+- `padanam_telegram_events` — timestamped diagnostics for each batch: webhook
+  photo, mode choice, Telegram download, AI request, save and error stages.
+  Events are kept for seven days and are visible in Telegram with `/logs`.
 
 Telegram photos themselves are downloaded only for extraction. Padanam stores
 the extracted text, not the images.
@@ -140,6 +143,7 @@ are visible to signed-in users.
 | `/help` | show commands and behaviour |
 | `/cancel` | discard the current collecting, waiting or processing batch |
 | `/status` | show the current batch and progress |
+| `/logs` | show recent diagnostics for the last batch; `/logs b_<id>` for a specific batch |
 | `/id` | show the chat and Telegram user ID |
 | `/retry` | retry the last failed batch using its saved file IDs |
 | `/undo` | remove the last saved import |
@@ -189,6 +193,9 @@ and also works after the status message is replaced.
   rather than retrying forever. The saved photos remain available for `/retry`.
 - If the AI provider returns invalid JSON, marks no usable questions or times
   out, the failure message includes the reason and a **Retry** button.
+- `/logs` shows the last stages for the batch, including whether the failure was
+  during Telegram file download, the AI request or the Padanam save. The same
+  structured events are written to the Pages Function logs.
 - If the import is saved but the Telegram confirmation cannot be sent, the batch
   is still marked done. Use `/status` or `/undo` later.
 

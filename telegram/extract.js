@@ -26,13 +26,25 @@ const SUBJECTS = [
   'General Knowledge'
 ];
 
-export async function extractTelegramPage(env, batch, image, pageIndex, pageCount) {
+export async function extractTelegramPage(env, batch, image, pageIndex, pageCount, onConfig) {
   if (!image || !image.base64) throw new Error('Telegram returned an empty photo.');
   if (image.base64.length > MAX_IMAGE_BASE64) {
     throw new Error('This photo is too large for the scanner. Send a smaller photo or a JPEG/PNG image.');
   }
 
   const config = await resolveScanConfig(env);
+  if (typeof onConfig === 'function') {
+    try {
+      await onConfig({
+        provider: config.id || '',
+        model: config.model || '',
+        host: config.host || '',
+        ready: !!config.ready
+      });
+    } catch (err) {
+      /* Diagnostics are best effort. */
+    }
+  }
   if (!config.ready) {
     throw new Error(config.error || 'The scanning provider is not configured.');
   }

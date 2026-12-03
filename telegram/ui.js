@@ -35,6 +35,7 @@ export function helpText() {
     '/retry — retry the last failed batch',
     '/undo — remove the last saved import',
     '/status — show the current batch',
+    '/logs — show recent diagnostics for the last batch',
     '/id — show your Telegram ID',
     '',
     'Question-set imports go to the admin library and appear in the web and Android apps after the next sync. New sets stay admin-only until you assign them.',
@@ -96,6 +97,33 @@ export function statusText(batch, photoTotal, extra) {
   }
   if (extra) base.push('', extra);
   return base.join('\n');
+}
+
+export function logsText(batch, events) {
+  const lines = [
+    'Diagnostics',
+    '',
+    'Batch: ' + batch.id,
+    'Status: ' + (batch.status || 'unknown'),
+    'Mode: ' + (batch.mode || 'not chosen'),
+    'Photos processed: ' + (Number(batch.processed_count) || 0),
+    'Last error: ' + (batch.last_error ? cleanError(batch.last_error) : 'none')
+  ];
+
+  const items = Array.isArray(events) ? events : [];
+  if (!items.length) {
+    lines.push('', 'No events recorded yet. Send /logs again after the next attempt.');
+    return lines.join('\n');
+  }
+
+  lines.push('', 'Recent events:');
+  items.forEach(function (event) {
+    const detail = formatEventDetail(event.detail);
+    let line = formatEventTime(event.event_ms) + ' ' + (event.stage || 'event');
+    if (detail) line += ' — ' + detail;
+    lines.push(line.length > 220 ? line.slice(0, 219) + '…' : line);
+  });
+  return lines.join('\n');
 }
 
 export function savedMessage(result, origin) {
@@ -200,4 +228,33 @@ export function topicLine(mainTopic, subTopic) {
 export function plural(count, word) {
   const value = Number(count) || 0;
   return value + ' ' + word + (value === 1 ? '' : 's');
+}
+
+function formatEventTime(ms) {
+  const value = Number(ms) || 0;
+  if (!value) return '--:--:--';
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Kolkata'
+    }).format(new Date(value));
+  } catch (err) {
+    return new Date(value).toISOString().slice(11, 19);
+  }
+}
+
+function formatEventDetail(detail) {
+  if (!detail || typeof detail !== 'object' || Array.isArray(detail)) return '';
+  return Object.keys(detail).slice(0, 8).map(function (key) {
+    let value = detail[key];
+    if (value === null || value === undefined) value = '';
+    if (typeof value === 'object') value = JSON.stringify(value);
+    const text = cleanText(value, 120);
+    return key + '=' + (text || '(empty)');
+  }).join(', ');
 }

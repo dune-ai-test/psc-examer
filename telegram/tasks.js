@@ -13,6 +13,7 @@ import {
   duePromptBatches,
   exhaustedProcessingBatches,
   getBatch,
+  logTelegramEvent,
   markBatchDone,
   markBatchFailed,
   markTelegramUpdate,
@@ -84,7 +85,14 @@ async function promptBatch(context, config, batchId) {
       return;
     }
     await saveBatchPromptMessage(config, batchId, message, Date.now());
+    await logTelegramEvent(config, batchId, 'prompt.sent', {
+      photos: count,
+      messageId: message
+    });
   } catch (err) {
+    await logTelegramEvent(config, batchId, 'prompt.error', {
+      error: err && err.message ? err.message : 'Could not send the mode prompt.'
+    });
     await releaseBatchPromptLock(
       config,
       batchId,
@@ -101,6 +109,10 @@ async function runBatchStep(context, config, batchId) {
 
   const total = Math.min(await photoCount(config, batchId), config.maxImages);
   if (!total) {
+    await logTelegramEvent(config, batch.id, 'batch.error', {
+      stage: 'prepare',
+      error: 'The photos for this batch are no longer available.'
+    });
     await failBatchSafely(config, batch, 'The photos for this batch are no longer available. Send them again.');
     return;
   }
@@ -116,20 +128,62 @@ async function runBatchStep(context, config, batchId) {
   await sendOrEditStatus(config, batch, statusText(batch, total), null).catch(function () { return 0; });
   await sendChatAction(config, batch.chat_id, 'typing');
 
+  const runStarted = Date.now();
+  let stage = 'prepare';
+  await logTelegramEvent(config, batch.id, 'run.start', {
+    index: batch.processed_count,
+    total: total,
+    attempts: batch.attempts
+  });
+
   try {
+    stage = 'telegram.file';
+    const fileStarted = Date.now();
     const file = await getTelegramFile(config, photo.fileId);
     if (!file || !file.file_path) {
       throw new Error('Telegram did not return this photo. Send it again.');
     }
+    await logTelegramEvent(config, batch.id, 'telegram.file', {
+      ms: Date.now() - fileStarted,
+      size: Number(file.file_size) || 0
+    });
+
+    stage = 'telegram.download';
+    const downloadStarted = Date.now();
     const download = await downloadTelegramFile(config, file.file_path);
+    await logTelegramEvent(config, batch.id, 'telegram.download', {
+      ms: Date.now() - downloadStarted,
+      bytes: download.size,
+      base64Length: download.base64.length
+    });
+
+    stage = 'ai.extract';
+    const aiStarted = Date.now();
     const page = await extractTelegramPage(
       context.env,
       batch,
       { mimeType: photo.mimeType || 'image/jpeg', base64: download.base64 },
       batch.processed_count,
-      total
+      total,
+      async function (info) {
+        await logTelegramEvent(config, batch.id, 'ai.start', {
+          index: batch.processed_count,
+          imageBytes: download.size,
+          provider: info.provider,
+          model: info.model,
+          host: info.host,
+          ready: info.ready
+        });
+      }
     );
+    await logTelegramEvent(config, batch.id, 'ai.done', {
+      ms: Date.now() - aiStarted,
+      questions: page && Array.isArray(page.questions) ? page.questions.length : 0,
+      cards: page && Array.isArray(page.cards) ? page.cards.length : 0,
+      title: page && page.title ? page.title : ''
+    });
 
+    stage = 'batch.save';
     const merged = mergePageResult(batch.result_json, page, batch.processed_count);
     const saved = await saveBatchStep(
       config,
@@ -140,16 +194,27 @@ async function runBatchStep(context, config, batchId) {
     );
     if (!saved) return;
 
+    await logTelegramEvent(config, batch.id, 'step.saved', {
+      processed: batch.processed_count + 1,
+      total: total,
+      ms: Date.now() - runStarted
+    });
+
     const dispatched = await dispatchTelegramTask(context, config, 'run', batch.id);
     if (!dispatched) {
+      await logTelegramEvent(config, batch.id, 'step.dispatch_error', {
+        processed: batch.processed_count + 1
+      });
       await failBatchSafely(config, saved, 'Could not schedule the next photo.');
     }
   } catch (err) {
-    await failBatchSafely(
-      config,
-      batch,
-      err && err.message ? err.message : 'The AI provider could not read this photo.'
-    );
+    const message = err && err.message ? err.message : 'The AI provider could not read this photo.';
+    await logTelegramEvent(config, batch.id, 'batch.error', {
+      stage: stage,
+      error: message,
+      ms: Date.now() - runStarted
+    });
+    await failBatchSafely(config, batch, stageError(stage, message));
   }
 }
 
@@ -172,6 +237,10 @@ async function finalizeBatch(context, config, claimed) {
   );
   const hasItems = batch.mode === 'deck' ? extraction.cards.length : extraction.questions.length;
   if (!hasItems) {
+    await logTelegramEvent(config, batch.id, 'batch.error', {
+      stage: 'extract.empty',
+      mode: batch.mode
+    });
     await failBatchSafely(
       config,
       batch,
@@ -183,10 +252,22 @@ async function finalizeBatch(context, config, claimed) {
   }
 
   try {
+    const saveStarted = Date.now();
+    await logTelegramEvent(config, batch.id, 'save.start', {
+      mode: batch.mode,
+      questions: extraction.questions.length,
+      cards: extraction.cards.length
+    });
     const result = batch.mode === 'deck'
       ? await saveDeckCards(context.env, batch, extraction)
       : await saveQuestionSet(context.env, batch, extraction);
     result.batchId = batch.id;
+    await logTelegramEvent(config, batch.id, 'save.done', {
+      kind: result.kind,
+      resultId: result.id,
+      count: result.count,
+      ms: Date.now() - saveStarted
+    });
 
     const done = await markBatchDone(config, batch.id, result.kind, result.id, Date.now());
     if (!done) {
@@ -197,6 +278,11 @@ async function finalizeBatch(context, config, claimed) {
        */
       const fresh = await getBatch(config, batch.id).catch(function () { return null; });
       if (!fresh || fresh.status !== 'done' || fresh.result_id !== result.id) {
+        await logTelegramEvent(config, batch.id, 'save.discarded', {
+          kind: result.kind,
+          resultId: result.id,
+          batchStatus: fresh ? fresh.status : 'missing'
+        });
         await undoTelegramImport(context.env, {
           result_kind: result.kind,
           result_id: result.id
@@ -205,15 +291,21 @@ async function finalizeBatch(context, config, claimed) {
       return;
     }
     await deleteBatchPhotos(config, batch.id).catch(function () { return null; });
+    await logTelegramEvent(config, batch.id, 'batch.done', {
+      kind: result.kind,
+      resultId: result.id,
+      count: result.count
+    });
 
     const saved = savedMessage(result, config.origin);
     await sendOrEditStatus(config, done, saved.text, saved.keyboard).catch(function () { return 0; });
   } catch (err) {
-    await failBatchSafely(
-      config,
-      batch,
-      err && err.message ? err.message : 'Could not save this batch to Padanam.'
-    );
+    const message = err && err.message ? err.message : 'Could not save this batch to Padanam.';
+    await logTelegramEvent(config, batch.id, 'batch.error', {
+      stage: 'save',
+      error: message
+    });
+    await failBatchSafely(config, batch, stageError('save', message));
   }
 }
 
@@ -233,6 +325,10 @@ async function failBatchSafely(config, batch, error) {
 export async function failTelegramTaskBatch(config, batchId, error) {
   const batch = await getBatch(config, batchId).catch(function () { return null; });
   if (!batch) return;
+  await logTelegramEvent(config, batchId, 'task.error', {
+    status: batch.status,
+    error: error
+  });
   if (batch.status === 'processing') {
     await failBatchSafely(config, batch, error);
   } else if (batch.status === 'collecting') {
@@ -293,6 +389,19 @@ async function recoverTelegramWork(context, config) {
       ).catch(function () { return null; });
     }
   }
+}
+
+function stageError(stage, error) {
+  const text = cleanError(error);
+  const labels = {
+    'telegram.file': 'Could not get the photo from Telegram',
+    'telegram.download': 'Could not download the photo from Telegram',
+    'ai.extract': 'Could not read this photo with the AI provider',
+    'save': 'Could not save this batch to Padanam'
+  };
+  const label = labels[stage] || '';
+  if (!label) return text;
+  return label + ': ' + (text || 'Unknown error.');
 }
 
 function fallbackTitle(mode) {

@@ -258,10 +258,11 @@ are created on the first request:
   and write-only API key. Environment variables are the fallback.
 - `padanam_deck_cards` lives in the optional second deck database and holds only
   scanned deck cards.
-- `padanam_telegram_updates`, `padanam_telegram_batches` and
-  `padanam_telegram_photos` hold temporary Telegram bot state in the main
-  database. Photo rows and file IDs are cleaned up after save, undo or cancel;
-  only the extracted text is kept.
+- `padanam_telegram_updates`, `padanam_telegram_batches`,
+  `padanam_telegram_photos` and `padanam_telegram_events` hold temporary
+  Telegram bot state and diagnostics in the main database. Photo rows and file
+  IDs are cleaned up after save, undo or cancel; diagnostic events are kept for
+  seven days. Only the extracted text is kept permanently.
 
 Normal sync pulls, merges by id and timestamp, then pushes upserts. An admin
 library backup import replaces the cloud copy authoritatively. Deck backups are

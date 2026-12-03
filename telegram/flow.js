@@ -23,9 +23,12 @@ import {
   expireBatch,
   finishBatchUndo,
   getBatch,
+  getTelegramEvents,
   latestActiveBatch,
+  latestAnyBatch,
   latestDoneBatch,
   latestFailedBatch,
+  logTelegramEvent,
   markBatchCancelled,
   markBatchFailed,
   openBatchForPhoto,
@@ -40,6 +43,7 @@ import {
   cancelledMessage,
   failureMessage,
   helpText,
+  logsText,
   modeKeyboard,
   modePromptText,
   plural,
@@ -108,6 +112,10 @@ async function handleMessage(context, config, message) {
       await sendStatus(config, chat.id, from.id);
       return;
     }
+    if (command === '/logs') {
+      await sendLogs(config, chat.id, from.id, text);
+      return;
+    }
     if (command === '/retry') {
       await retryLastBatch(context, config, chat.id, from.id, null);
       return;
@@ -166,6 +174,16 @@ async function handleMessage(context, config, message) {
     await sendNotice(config, chat.id, 'Could not save that photo. Try again in a moment.');
     return;
   }
+
+  await logTelegramEvent(config, added.batch.id, 'batch.photo', {
+    count: added.count,
+    added: added.added,
+    status: added.batch.status,
+    messageId: photo.messageId,
+    mime: photo.mimeType,
+    width: photo.width,
+    height: photo.height
+  });
 
   const shown = Math.min(added.count, config.maxImages);
   if (added.count > config.maxImages) {
@@ -269,6 +287,7 @@ async function handleCallback(context, config, query) {
 
 async function chooseMode(context, config, query, mode, batchId) {
   if (mode === 'deck' && !config.deckDatabase.configured) {
+    await logTelegramEvent(config, batchId, 'mode.deck_missing', {});
     await answerCallbackQuery(
       config,
       query.id,
@@ -294,6 +313,7 @@ async function chooseMode(context, config, query, mode, batchId) {
   }
 
   const count = Math.min(await photoCount(config, batchId), config.maxImages);
+  await logTelegramEvent(config, batch.id, 'mode.selected', { mode: mode, photos: count });
   await answerCallbackQuery(config, query.id, 'Reading ' + plural(count, 'photo') + '…');
   await sendOrEditStatus(config, batch, statusText(batch, count), null).catch(function () { return 0; });
 
@@ -326,6 +346,7 @@ async function cancelOpenBatch(context, config, chatId, userId, callbackId, batc
     return;
   }
   await deleteBatchPhotos(config, cancelled.id).catch(function () { return null; });
+  await logTelegramEvent(config, cancelled.id, 'batch.cancelled', {});
   if (callbackId) await answerCallbackQuery(config, callbackId, 'Batch cancelled.');
   await sendOrEditStatus(config, cancelled, cancelledMessage(), null).catch(function () { return 0; });
 }
@@ -361,6 +382,7 @@ async function retryLastBatch(context, config, chatId, userId, callbackId, batch
     return;
   }
 
+  await logTelegramEvent(config, retried.id, 'batch.retry', { photos: count });
   if (callbackId) await answerCallbackQuery(config, callbackId, 'Retrying…');
   await sendOrEditStatus(config, retried, statusText(retried, count), null).catch(function () { return 0; });
   const dispatched = await dispatchTelegramTask(context, config, 'run', retried.id);
@@ -393,6 +415,7 @@ async function undoLastBatch(context, config, chatId, userId, callbackId, batchI
     return;
   }
 
+  await logTelegramEvent(config, claimed.id, 'undo.start', { kind: claimed.result_kind });
   if (callbackId) await answerCallbackQuery(config, callbackId, 'Removing the import…');
   await sendOrEditStatus(config, claimed, 'Removing the saved import…', null).catch(function () { return 0; });
 
@@ -400,8 +423,15 @@ async function undoLastBatch(context, config, chatId, userId, callbackId, batchI
     const result = await undoTelegramImport(context.env, claimed);
     await finishBatchUndo(config, claimed.id, Date.now());
     await deleteBatchPhotos(config, claimed.id).catch(function () { return null; });
+    await logTelegramEvent(config, claimed.id, 'undo.done', {
+      kind: result.kind,
+      deleted: result.deleted
+    });
     await sendOrEditStatus(config, claimed, undoneMessage(result), null).catch(function () { return 0; });
   } catch (err) {
+    await logTelegramEvent(config, claimed.id, 'undo.error', {
+      error: err && err.message ? err.message : 'Undo failed.'
+    });
     const restored = await restoreBatchDone(config, claimed.id, err && err.message ? err.message : 'Undo failed.', Date.now());
     const view = restored || claimed;
     await sendOrEditStatus(
@@ -430,6 +460,35 @@ async function sendStatus(config, chatId, userId) {
   }
   const count = Math.min(await photoCount(config, batch.id), config.maxImages);
   await sendNotice(config, chatId, statusText(batch, count));
+}
+
+async function sendLogs(config, chatId, userId, text) {
+  const parts = String(text || '').trim().split(/\s+/);
+  const requested = parts[1] || '';
+  let batch;
+
+  if (requested) {
+    if (!/^b_[a-z0-9]{6,40}$/.test(requested)) {
+      await sendNotice(config, chatId, 'Usage: /logs or /logs b_<batch-id>');
+      return;
+    }
+    batch = await getBatch(config, requested);
+    if (batch && !ownsBatch(batch, chatId, userId)) batch = null;
+    if (!batch) {
+      await sendNotice(config, chatId, 'No batch found with that ID.');
+      return;
+    }
+  } else {
+    batch = await latestAnyBatch(config, chatId, userId);
+  }
+
+  if (!batch) {
+    await sendNotice(config, chatId, 'No batch yet. Forward photos first.');
+    return;
+  }
+
+  const events = await getTelegramEvents(config, batch.id, 15).catch(function () { return []; });
+  await sendNotice(config, chatId, logsText(batch, events));
 }
 
 async function sendDenied(config, chatId, text) {

@@ -68,6 +68,20 @@ export async function ensureTelegramSchema(config) {
     {
       query: 'CREATE INDEX IF NOT EXISTS padanam_telegram_photos_order_idx ' +
         'ON padanam_telegram_photos (batch_id, message_id)'
+    },
+    {
+      query: 'CREATE TABLE IF NOT EXISTS padanam_telegram_events (' +
+        'id BIGSERIAL PRIMARY KEY, batch_id TEXT NOT NULL DEFAULT \'\', ' +
+        'event_ms BIGINT NOT NULL, stage TEXT NOT NULL, ' +
+        'detail JSONB NOT NULL DEFAULT \'{}\'::jsonb)'
+    },
+    {
+      query: 'CREATE INDEX IF NOT EXISTS padanam_telegram_events_batch_idx ' +
+        'ON padanam_telegram_events (batch_id, id DESC)'
+    },
+    {
+      query: 'CREATE INDEX IF NOT EXISTS padanam_telegram_events_time_idx ' +
+        'ON padanam_telegram_events (event_ms)'
     }
   ]).catch(function (err) {
     schemaReady = null;
@@ -267,6 +281,10 @@ export async function latestActiveBatch(config, chatId, userId) {
     'status IN (\'collecting\', \'awaiting_mode\', \'processing\')');
 }
 
+export async function latestAnyBatch(config, chatId, userId) {
+  return latestBatch(config, chatId, userId, '1 = 1');
+}
+
 export async function latestFailedBatch(config, chatId, userId) {
   return latestBatch(config, chatId, userId, 'status = \'failed\'');
 }
@@ -458,6 +476,69 @@ export async function deleteBatchPhotos(config, batchId) {
   );
 }
 
+/* ── Diagnostics ──────────────────────────────────────── */
+export async function logTelegramEvent(config, batchId, stage, detail) {
+  const safeStage = cleanText(stage, 80) || 'event';
+  const safeDetail = safeEventDetail(detail);
+  const id = cleanText(batchId, 80);
+
+  try {
+    console.log(JSON.stringify({
+      event: 'padanam-telegram',
+      batchId: id,
+      stage: safeStage,
+      detail: safeDetail
+    }));
+  } catch (err) {
+    /* Logging to the console is best effort. */
+  }
+
+  try {
+    await neonQuery(
+      config.database,
+      'INSERT INTO padanam_telegram_events (batch_id, event_ms, stage, detail) ' +
+        'VALUES ($1, $2, $3, $4::jsonb)',
+      [id, Date.now(), safeStage, JSON.stringify(safeDetail)]
+    );
+  } catch (err) {
+    /* Diagnostics must never fail the import. */
+  }
+}
+
+export async function getTelegramEvents(config, batchId, limit) {
+  const result = await neonQuery(
+    config.database,
+    'SELECT event_ms, stage, detail FROM padanam_telegram_events ' +
+      'WHERE batch_id = $1 ORDER BY id DESC LIMIT $2',
+    [batchId, Math.max(1, Math.min(Number(limit) || 20, 40))]
+  );
+  return rows(result).map(function (row) {
+    return {
+      event_ms: Number(row.event_ms) || 0,
+      stage: String(row.stage || ''),
+      detail: payloadValue(row.detail) || {}
+    };
+  }).reverse();
+}
+
+function safeEventDetail(detail) {
+  const out = {};
+  if (!detail || typeof detail !== 'object' || Array.isArray(detail)) return out;
+
+  Object.keys(detail).slice(0, 25).forEach(function (key) {
+    if (!/^[A-Za-z0-9_]{1,40}$/.test(key)) return;
+    const value = detail[key];
+    if (value === null || typeof value === 'boolean') {
+      out[key] = value;
+    } else if (typeof value === 'number') {
+      out[key] = Number.isFinite(value) ? value : 0;
+    } else if (typeof value === 'string') {
+      out[key] = cleanError(value).slice(0, 500);
+    }
+  });
+  return out;
+}
+
 /* ── Recovery ─────────────────────────────────────────── */
 export async function staleProcessingBatches(config, now, limit) {
   const result = await neonQuery(
@@ -538,6 +619,10 @@ async function cleanupTelegramData(config, now) {
         'result_json = \'{}\'::jsonb, updated_ms = $1 ' +
         'WHERE status = \'failed\' AND updated_ms < $2',
       params: [now, now - 24 * 60 * 60 * 1000]
+    },
+    {
+      query: 'DELETE FROM padanam_telegram_events WHERE event_ms < $1',
+      params: [now - 7 * 24 * 60 * 60 * 1000]
     }
   ]);
 }
