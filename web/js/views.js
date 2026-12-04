@@ -2973,7 +2973,8 @@
         ? 'Create accounts, assign libraries, and configure the scanner and Neon sync for this site.'
         : 'Choose a theme, review the account signed in on this browser, and read about Padanam.',
       adminConsole
-        ? '<a class="btn btn-ghost" href="#/settings">' + icon('settings') + ' Settings</a>'
+        ? '<a class="btn btn-ghost" href="#/bot">' + icon('monitor') + ' Telegram monitor</a>' +
+          '<a class="btn btn-ghost" href="#/settings">' + icon('settings') + ' Settings</a>'
         : (isAdmin() ? '<a class="btn btn-ghost" href="#/admin">' + icon('lock') + ' Admin console</a>' : '') +
           '<a class="btn btn-ghost" href="#/profile">' + icon('user') + ' Profile</a>') +
 
@@ -3257,6 +3258,620 @@
   views.admin = function () {
     return settingsPage(true);
   };
+
+  /* ────────────────────────────────────────────────────────
+     Telegram monitor ──────────────────────────────────────── */
+  var botStatuses = {
+    collecting: { label: 'Collecting', tone: 'amber' },
+    awaiting_mode: { label: 'Awaiting mode', tone: 'amber' },
+    processing: { label: 'Reading', tone: 'indigo' },
+    done: { label: 'Saved', tone: 'success' },
+    failed: { label: 'Failed', tone: 'danger' },
+    cancelled: { label: 'Cancelled', tone: '' },
+    expired: { label: 'Expired', tone: '' },
+    undoing: { label: 'Undoing', tone: 'amber' },
+    undone: { label: 'Undone', tone: '' }
+  };
+
+  function botStatus(status) {
+    return botStatuses[status] || { label: status || 'Unknown', tone: '' };
+  }
+
+  function botStatusChip(status) {
+    var meta = botStatus(status);
+    return '<span class="chip' + (meta.tone ? ' chip--' + meta.tone : '') + '">' +
+      e(meta.label) + '</span>';
+  }
+
+  function botModeLabel(mode) {
+    return mode === 'set' ? 'Question set' : mode === 'deck' ? 'Deck cards' : 'Mode not chosen';
+  }
+
+  function botModeChip(mode) {
+    var tone = mode === 'set' ? ' chip--indigo' : mode === 'deck' ? ' chip--amber' : '';
+    return '<span class="chip' + tone + '">' + e(botModeLabel(mode)) + '</span>';
+  }
+
+  function botHref(id) {
+    return '#/bot/' + encodeURIComponent(String(id || ''));
+  }
+
+  function botTime(ms) {
+    return ms ? A.fmtDateTime(ms) : '—';
+  }
+
+  function botStat(label, value, hint, tone) {
+    return '<div class="bot-stat' + (tone ? ' bot-stat--' + tone : '') + '">' +
+      '<span class="bot-stat-label">' + e(label) + '</span>' +
+      '<strong class="bot-stat-value">' + e(String(value)) + '</strong>' +
+      (hint ? '<span class="bot-stat-hint">' + e(hint) + '</span>' : '') +
+    '</div>';
+  }
+
+  function botFact(label, value) {
+    return '<div class="bot-fact"><span>' + e(label) + '</span><strong>' + value + '</strong></div>';
+  }
+
+  function botOption(value, label, current) {
+    return '<option value="' + e(value) + '"' +
+      (String(value) === String(current) ? ' selected' : '') + '>' + e(label) + '</option>';
+  }
+
+  function botValue(value) {
+    if (value === null || value === undefined || value === '') return '—';
+    if (typeof value === 'object') {
+      try { return clip(JSON.stringify(value), 140); } catch (err) { return '—'; }
+    }
+    return clip(String(value), 140);
+  }
+
+  function botEventDetail(detail) {
+    if (!detail || typeof detail !== 'object' || Array.isArray(detail)) return '';
+    return Object.keys(detail).slice(0, 8).map(function (key) {
+      return key + ': ' + botValue(detail[key]);
+    }).join(' · ');
+  }
+
+  function botStageTone(stage) {
+    if (/error|fail/i.test(stage)) return 'danger';
+    if (/done|saved/i.test(stage)) return 'success';
+    if (/retry|undo|cancel|expire|discard/i.test(stage)) return 'amber';
+    return '';
+  }
+
+  function botEventRow(event, showBatch) {
+    var tone = botStageTone(event.stage);
+    var detail = botEventDetail(event.detail);
+    return '<li class="bot-event' + (showBatch ? '' : ' bot-event--nobatch') + '">' +
+      '<time class="bot-event-time mono">' + e(botTime(event.eventMs)) + '</time>' +
+      '<span class="chip' + (tone ? ' chip--' + tone : '') + '">' + e(event.stage || 'event') + '</span>' +
+      (showBatch && event.batchId
+        ? '<a class="bot-event-batch mono" href="' + botHref(event.batchId) + '">' + e(event.batchId) + '</a>'
+        : '') +
+      (detail ? '<span class="bot-event-detail">' + e(detail) + '</span>' : '') +
+    '</li>';
+  }
+
+  function botBatchCard(batch) {
+    var counts = [A.plural(batch.photoCount, 'photo')];
+    if (batch.mode === 'deck') counts.push(A.plural(batch.cardCount, 'card'));
+    else if (batch.mode === 'set') counts.push(A.plural(batch.questionCount, 'question'));
+    if (batch.processedCount) counts.push(batch.processedCount + ' processed');
+    if (batch.attempts) counts.push(A.plural(batch.attempts, 'attempt'));
+    return '<a class="bot-batch" href="' + botHref(batch.id) + '">' +
+      '<div class="bot-batch-head">' +
+        '<strong>' + e(batch.title || 'Untitled batch') + '</strong>' +
+        botStatusChip(batch.status) +
+      '</div>' +
+      '<div class="bot-batch-sub mono">' + e(batch.id) + ' · ' + e(A.fmtRelative(batch.updatedMs)) + '</div>' +
+      '<div class="bot-batch-meta">' +
+        counts.map(function (item) { return '<span>' + e(item) + '</span>'; }).join('') +
+        botModeChip(batch.mode) +
+      '</div>' +
+      (batch.lastError
+        ? '<p class="bot-batch-error">' + icon('alert') + ' ' + e(clip(batch.lastError, 180)) + '</p>'
+        : '') +
+      '<span class="bot-batch-open">' + icon('chevron-right') + '</span>' +
+    '</a>';
+  }
+
+  function botPager(list) {
+    if (!list || list.pages <= 1) return '';
+    var from = (list.page - 1) * list.pageSize + 1;
+    var to = Math.min(list.total, list.page * list.pageSize);
+    return '<div class="bot-pager">' +
+      '<span class="muted">Showing ' + from + '–' + to + ' of ' + list.total + '</span>' +
+      '<div class="bot-pager-actions">' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-action="bot-page" data-page="' + (list.page - 1) + '"' +
+          (list.page <= 1 ? ' disabled' : '') + '>' + icon('chevron-left') + ' Previous</button>' +
+        '<span class="chip">Page ' + list.page + ' of ' + list.pages + '</span>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-action="bot-page" data-page="' + (list.page + 1) + '"' +
+          (list.page >= list.pages ? ' disabled' : '') + '>Next ' + icon('chevron-right') + '</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function botQuestionItem(question, index) {
+    var en = question && question.en ? question.en : {};
+    var ml = question && question.ml ? question.ml : null;
+    var options = Array.isArray(en.options) ? en.options : [];
+    var answer = Number(question && question.answer);
+    if (!Number.isFinite(answer)) answer = 0;
+
+    function optionList(list, lang) {
+      return list.map(function (option, optionIndex) {
+        var correct = optionIndex === answer;
+        return '<li class="bot-option' + (correct ? ' is-correct' : '') + '">' +
+          '<span class="bot-option-letter">' + String.fromCharCode(65 + optionIndex) + '</span>' +
+          '<span class="bot-option-text' + (lang === 'ml' ? ' ml' : '') + '">' +
+            e(option) + '</span>' +
+          (correct ? icon('check') : '') +
+        '</li>';
+      }).join('');
+    }
+
+    var answerIndex = options.length ? Math.max(0, Math.min(answer, options.length - 1)) : -1;
+    var answerText = answerIndex >= 0
+      ? String.fromCharCode(65 + answerIndex) + '. ' + options[answerIndex]
+      : '';
+
+    return '<article class="bot-question">' +
+      '<p class="bot-q-stem"><span class="bot-q-num">' + (index + 1) + '</span>' +
+        e(en.stem || 'Question') + '</p>' +
+      (options.length ? '<ol class="bot-options">' + optionList(options, 'en') + '</ol>' : '') +
+      (answerText ? '<p class="bot-answer">' + icon('check-circle') + ' <span>Answer: ' + e(answerText) + '</span></p>' : '') +
+      (en.explanation ? '<p class="bot-q-explanation">' + e(en.explanation) + '</p>' : '') +
+      (ml && ml.stem
+        ? '<div class="bot-q-ml ml">' +
+            '<p>' + e(ml.stem) + '</p>' +
+            (Array.isArray(ml.options) && ml.options.length
+              ? '<ol class="bot-options">' + optionList(ml.options, 'ml') + '</ol>'
+              : '') +
+            (ml.explanation ? '<p class="bot-q-explanation">' + e(ml.explanation) + '</p>' : '') +
+          '</div>'
+        : '') +
+    '</article>';
+  }
+
+  function botCardItem(card, index) {
+    var en = card && card.en ? card.en : {};
+    var ml = card && card.ml ? card.ml : null;
+    return '<article class="bot-question bot-card">' +
+      '<p class="bot-q-stem"><span class="bot-q-num">' + (index + 1) + '</span>' +
+        e(en.question || 'Card') + '</p>' +
+      '<p class="bot-card-answer">' + icon('arrow-right') + ' <span>' + e(en.answer || '') + '</span></p>' +
+      (ml && ml.question
+        ? '<div class="bot-q-ml ml">' +
+            '<p>' + e(ml.question) + '</p>' +
+            (ml.answer ? '<p class="bot-card-answer">' + icon('arrow-right') + ' <span>' + e(ml.answer) + '</span></p>' : '') +
+          '</div>'
+        : '') +
+    '</article>';
+  }
+
+  function botStatusNote(batch) {
+    if (batch.status === 'done') {
+      return batch.resultKind === 'deck'
+        ? 'The cards were saved to the shared deck library. Photos are deleted after a save.'
+        : 'The question set was saved to the admin library. Assign it to learners when you are ready.';
+    }
+    if (batch.status === 'undone') return 'The saved import was removed and the batch photos were deleted.';
+    if (batch.status === 'cancelled') return 'This batch was cancelled and its photos were deleted.';
+    if (batch.status === 'expired') return 'This batch expired before it was read. Forward the photos again.';
+    if (batch.status === 'processing') return 'The bot is reading the photos now. This page shows the last known state.';
+    if (batch.status === 'undoing') return 'An undo is in progress.';
+    if (batch.status === 'failed') return 'The last attempt failed. Retry while the photo rows still exist, or send the photos again.';
+    if (batch.status === 'awaiting_mode') return 'The photos are waiting for Question set or Deck cards in Telegram.';
+    return 'The photos are being collected into a batch.';
+  }
+
+  views.bot = function () {
+    if (!isAdmin()) {
+      return emptyState('lock', 'Admins only', 'The Telegram monitor shows the administrator\'s photo batches and imports.');
+    }
+
+    var head = pageHead(
+      'Operations',
+      'Telegram monitor',
+      'Watch forwarded photo batches, extracted questions and cards, retries and errors from the Padanam bot.',
+      '<button type="button" class="btn btn-primary" data-action="bot-refresh">' + icon('refresh') + ' Refresh</button>',
+      { href: '#/admin', label: 'Admin console' }
+    );
+
+    if (!A.auth || !A.auth.isAccount()) {
+      return head + '<div class="card">' +
+        emptyState('lock', 'Sign in on the hosted site',
+          'The Telegram monitor reads its batches from Neon. Sign in with the administrator account on the deployed site to use it.',
+          '<a class="btn btn-primary" href="#/admin">Open the admin console</a>') +
+      '</div>';
+    }
+
+    if (!A.bot) {
+      return head + '<div class="card">' +
+        emptyState('alert', 'Monitor unavailable', 'The Telegram monitor script did not load. Refresh the page.',
+          '<button type="button" class="btn btn-primary" data-action="bot-refresh">' + icon('refresh') + ' Refresh</button>') +
+      '</div>';
+    }
+
+    var info = A.bot ? A.bot.info() : null;
+    if (!info || (!info.checked && !info.overview && !info.list)) {
+      return head + '<div class="card bot-loading">' +
+        '<span class="spinner"></span><p>Loading the Telegram bot tables…</p></div>';
+    }
+
+    if (!info.overview && !info.list && info.error) {
+      return head + '<div class="card">' +
+        emptyState('alert', 'Could not load the monitor', e(info.error),
+          '<button type="button" class="btn btn-primary" data-action="bot-refresh">' + icon('refresh') + ' Try again</button>') +
+      '</div>';
+    }
+
+    var overview = info.overview || {};
+    var totals = overview.totals || {};
+    var statuses = overview.statuses || {};
+    var config = overview.config || {};
+    var list = info.list || { batches: [], total: 0, page: 1, pages: 1, pageSize: 20, filters: info.filters };
+    var events = info.events || [];
+    var failed = overview.failedBatches || [];
+    var topErrors = overview.topErrors || [];
+    var filters = info.filters || { status: 'all', mode: 'all', days: '30', q: '' };
+    var filtersActive = filters.status !== 'all' || filters.mode !== 'all' ||
+      filters.q || String(filters.days) !== '30';
+
+    var html = head;
+
+    if (info.error) {
+      html += '<div class="inline-note inline-note--warning">' + icon('alert') +
+        '<div><b>Refresh failed.</b> ' + e(info.error) + ' The last loaded data is still shown below.</div></div>';
+    }
+
+    if (!config.configured && Array.isArray(config.errors) && config.errors.length) {
+      html += '<div class="inline-note inline-note--warning">' + icon('alert') +
+        '<div><b>The bot is not fully configured.</b> ' + e(config.errors.join(' ')) +
+        ' <a class="link" href="#/admin">Open the admin console</a>.</div></div>';
+    }
+
+    html += '<div class="bot-stats">' +
+      botStat('Batches', totals.total || 0, (totals.new24h || 0) + ' new in 24 hours') +
+      botStat('In flight', totals.active || 0,
+        (statuses.collecting || 0) + ' collecting · ' + (statuses.processing || 0) + ' reading') +
+      botStat('Saved', totals.saved || 0, A.plural(totals.saved24h || 0, 'save') + ' in 24 hours', 'success') +
+      botStat('Failed', totals.failed || 0, A.plural(totals.failed24h || 0, 'failure') + ' in 24 hours', 'danger') +
+    '</div>';
+
+    html += '<div class="bot-connection">' +
+      '<span class="chip ' + (config.configured ? 'chip--success' : 'chip--danger') + '">' +
+        (config.configured ? 'Bot configured' : 'Bot needs setup') + '</span>' +
+      '<span class="chip">' + (config.queue ? 'Queue worker' : 'Pages task chain') + '</span>' +
+      '<span class="chip ' + (config.deckDatabase ? 'chip--success' : 'chip--amber') + '">' +
+        (config.deckDatabase ? 'Deck library ready' : 'Deck library missing') + '</span>' +
+      '<span class="chip">Up to ' + e(String(config.maxImages || 8)) + ' photos per batch</span>' +
+      '<span class="chip">' + e(A.plural(totals.events || 0, 'event')) + ' logged</span>' +
+    '</div>';
+
+    if (failed.length && filters.status !== 'failed') {
+      html += '<section class="card bot-panel bot-attention">' +
+        '<div class="bot-section-head">' +
+          '<div><h2>Needs attention</h2><p>Failed batches keep their photo rows so you can retry them.</p></div>' +
+          '<div class="bot-section-tools">' +
+            '<span class="chip chip--danger">' + e(String(totals.failed || failed.length) + ' failed') + '</span>' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-action="bot-filter" data-filter="status" data-value="failed" data-days="0">' +
+              'View all ' + icon('chevron-right') + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="bot-failures">' +
+          failed.map(function (batch) {
+            return '<a class="bot-failure" href="' + botHref(batch.id) + '">' +
+              '<div class="bot-failure-main">' +
+                '<strong>' + e(batch.title || 'Untitled batch') + '</strong>' +
+                '<span class="mono">' + e(batch.id) + ' · ' + e(A.fmtRelative(batch.updatedMs)) + '</span>' +
+              '</div>' +
+              '<p>' + e(batch.lastError || 'No error message was recorded.') + '</p>' +
+              '<span class="bot-failure-open">Open ' + icon('chevron-right') + '</span>' +
+            '</a>';
+          }).join('') +
+        '</div>' +
+      '</section>';
+    }
+
+    html += '<section class="card bot-panel bot-batches-panel">' +
+      '<div class="bot-section-head">' +
+        '<div><h2>Batches</h2><p>Every forwarded photo batch, newest first.</p></div>' +
+        '<span class="chip">' + e(A.plural(list.total || 0, 'batch')) + '</span>' +
+      '</div>' +
+      '<form class="bot-filters" data-form="bot-filters">' +
+        '<div class="field"><label class="field-label" for="botFilterStatus">Status</label>' +
+          '<select class="select" id="botFilterStatus" name="status">' +
+            botOption('all', 'All statuses', filters.status) +
+            Object.keys(botStatuses).map(function (key) {
+              return botOption(key, botStatuses[key].label, filters.status);
+            }).join('') +
+          '</select>' +
+        '</div>' +
+        '<div class="field"><label class="field-label" for="botFilterMode">Mode</label>' +
+          '<select class="select" id="botFilterMode" name="mode">' +
+            botOption('all', 'All modes', filters.mode) +
+            botOption('set', 'Question set', filters.mode) +
+            botOption('deck', 'Deck cards', filters.mode) +
+          '</select>' +
+        '</div>' +
+        '<div class="field"><label class="field-label" for="botFilterDays">Window</label>' +
+          '<select class="select" id="botFilterDays" name="days">' +
+            botOption('1', 'Last 24 hours', filters.days) +
+            botOption('7', 'Last 7 days', filters.days) +
+            botOption('30', 'Last 30 days', filters.days) +
+            botOption('90', 'Last 90 days', filters.days) +
+            botOption('365', 'Last year', filters.days) +
+            botOption('0', 'All time', filters.days) +
+          '</select>' +
+        '</div>' +
+        '<div class="field bot-filter-search"><label class="field-label" for="botFilterQuery">Search</label>' +
+          '<div class="input-icon">' + icon('search') +
+            '<input class="input" id="botFilterQuery" name="q" type="search" maxlength="80" ' +
+              'placeholder="Batch ID or caption" value="' + e(filters.q) + '">' +
+          '</div>' +
+        '</div>' +
+        '<div class="bot-filter-actions">' +
+          '<button type="submit" class="btn btn-primary">' + icon('search') + ' Apply</button>' +
+          '<button type="button" class="btn btn-ghost" data-action="bot-clear">Clear</button>' +
+        '</div>' +
+      '</form>' +
+      '<div class="bot-batch-list">' +
+        (list.batches.length
+          ? list.batches.map(botBatchCard).join('')
+          : '<div class="card bot-empty">' +
+              emptyState('monitor', filtersActive ? 'No batches match these filters' : 'No batches yet',
+                filtersActive
+                  ? 'Try a wider time window, another status, or clear the search.'
+                  : 'Forward one or more question-paper photos to the Telegram bot. The batch will appear here as soon as Telegram delivers it.',
+                filtersActive
+                  ? '<button type="button" class="btn btn-ghost" data-action="bot-clear">Clear filters</button>'
+                  : '<a class="btn btn-ghost" href="#/admin">Open the admin console</a>') +
+            '</div>') +
+      '</div>' +
+      botPager(list) +
+    '</section>';
+
+    html += '<div class="bot-bottom-grid">' +
+      '<section class="card bot-panel">' +
+        '<div class="bot-section-head">' +
+          '<div><h2>Recent activity</h2><p>Webhook, download, AI, retry, save and undo events.</p></div>' +
+          '<span class="chip">' + e(A.plural(totals.events24h || 0, 'event') + ' in 24 hours') + '</span>' +
+        '</div>' +
+        (events.length
+          ? '<ol class="bot-events">' + events.map(function (event) {
+              return botEventRow(event, true);
+            }).join('') + '</ol>'
+          : '<p class="bot-muted">No events were recorded in this window.</p>') +
+      '</section>' +
+      '<aside class="bot-side">' +
+        (topErrors.length
+          ? '<section class="card bot-panel bot-errors">' +
+              '<div class="bot-section-head"><div><h2>Top errors</h2><p>Grouped over the last 30 days.</p></div></div>' +
+              '<ul class="bot-error-list">' +
+                topErrors.map(function (error) {
+                  return '<li>' +
+                    '<p>' + e(error.error) + '</p>' +
+                    '<div><span class="chip chip--danger">' + e(A.plural(error.count, 'batch')) + '</span>' +
+                    '<time class="mono">' + e(A.fmtRelative(error.lastMs)) + '</time></div>' +
+                  '</li>';
+                }).join('') +
+              '</ul>' +
+            '</section>'
+          : '') +
+        '<section class="card bot-panel bot-config">' +
+          '<div class="bot-section-head"><div><h2>Connection</h2><p>Read-only status of the bot wiring.</p></div></div>' +
+          '<div class="bot-config-list">' +
+            '<div><span>Bot credentials</span><strong class="' + (config.configured ? 'bot-ok' : 'bot-bad') + '">' +
+              (config.configured ? 'Configured' : 'Needs setup') + '</strong></div>' +
+            '<div><span>Task runtime</span><strong>' + (config.queue ? 'Queue worker' : 'Pages task chain') + '</strong></div>' +
+            '<div><span>Deck library</span><strong class="' + (config.deckDatabase ? 'bot-ok' : 'bot-bad') + '">' +
+              (config.deckDatabase ? 'Available' : 'Not configured') + '</strong></div>' +
+            '<div><span>Photo limit</span><strong>' + e(String(config.maxImages || 8)) + ' per batch</strong></div>' +
+          '</div>' +
+          '<div class="settings-note">' + icon('lock') +
+            '<span>This page never shows the bot token, webhook secret or Telegram photo file IDs.</span>' +
+          '</div>' +
+        '</section>' +
+      '</aside>' +
+    '</div>';
+
+    return html;
+  };
+
+  views.botBatch = function (id) {
+    var batchId = String(id || '');
+    if (!isAdmin()) {
+      return emptyState('lock', 'Admins only', 'The Telegram monitor shows the administrator\'s photo batches and imports.');
+    }
+
+    var head = pageHead(
+      'Telegram batch',
+      'Batch details',
+      'Reading one forwarded batch from the bot state.',
+      '',
+      { href: '#/bot', label: 'All batches' }
+    );
+
+    if (!A.auth || !A.auth.isAccount()) {
+      return head + '<div class="card">' +
+        emptyState('lock', 'Sign in on the hosted site',
+          'Batch details live in Neon. Sign in with the administrator account on the deployed site to read them.',
+          '<a class="btn btn-primary" href="#/admin">Open the admin console</a>') +
+      '</div>';
+    }
+
+    if (!A.bot) {
+      return head + '<div class="card">' +
+        emptyState('alert', 'Monitor unavailable', 'The Telegram monitor script did not load. Refresh the page.',
+          '<button type="button" class="btn btn-primary" data-action="bot-refresh">' + icon('refresh') + ' Refresh</button>') +
+      '</div>';
+    }
+
+    var detail = A.bot.detail(batchId);
+    if (!detail.checked && !detail.data) {
+      return head + '<div class="card bot-loading">' +
+        '<span class="spinner"></span><p>Loading this batch…</p></div>';
+    }
+
+    if (!detail.data) {
+      return head + '<div class="card">' +
+        emptyState('alert', 'Could not open that batch',
+          e(detail.error || 'The batch may have been removed.'),
+          '<a class="btn btn-ghost" href="#/bot">All batches</a>' +
+          '<button type="button" class="btn btn-primary" data-action="bot-refresh">' + icon('refresh') + ' Try again</button>') +
+      '</div>';
+    }
+
+    var batch = detail.data.batch || {};
+    var photos = detail.data.photos || [];
+    var events = detail.data.events || [];
+    var isDeck = batch.mode === 'deck';
+    var items = isDeck ? (batch.cards || []) : (batch.questions || []);
+    var itemCount = isDeck ? (batch.cardCount || 0) : (batch.questionCount || 0);
+
+    var actions = '';
+    if (batch.canRetry) {
+      actions += '<button type="button" class="btn btn-primary" data-action="bot-retry" data-id="' + e(batch.id) + '">' +
+        icon('refresh') + ' Retry extraction</button>';
+    }
+    if (batch.canUndo) {
+      actions += '<button type="button" class="btn btn-danger" data-action="bot-undo" data-id="' + e(batch.id) + '">' +
+        icon('trash') + ' Undo import</button>';
+    }
+    if (batch.canCancel) {
+      actions += '<button type="button" class="btn btn-ghost" data-action="bot-cancel" data-id="' + e(batch.id) + '">' +
+        icon('close') + ' Cancel batch</button>';
+    }
+    actions += '<button type="button" class="btn btn-ghost" data-action="bot-refresh">' +
+      icon('refresh') + ' Refresh</button>';
+
+    var title = batch.title || 'Untitled batch';
+    var page = pageHead(
+      'Telegram batch',
+      e(title),
+      '<span class="mono">' + e(batch.id) + '</span> · ' + e(botStatus(batch.status).label) +
+        ' · ' + e(botTime(batch.createdMs)),
+      actions,
+      { href: '#/bot', label: 'All batches' }
+    );
+
+    page += '<div class="bot-detail-facts">' +
+      botFact('Status', botStatusChip(batch.status)) +
+      botFact('Mode', botModeChip(batch.mode)) +
+      botFact('Photos', e(A.plural(batch.photoCount || 0, 'photo'))) +
+      botFact('Processed', e(String(batch.processedCount || 0) + ' of ' + String(batch.photoCount || 0))) +
+      botFact(isDeck ? 'Cards' : 'Questions', e(String(itemCount))) +
+      botFact('Attempts', e(String(batch.attempts || 0))) +
+      botFact('Updated', e(A.fmtRelative(batch.updatedMs))) +
+    '</div>';
+
+    page += '<div class="inline-note">' + icon('info') +
+      '<div>' + e(botStatusNote(batch)) + ' The photos themselves are never shown here; only the extracted text and safe metadata are returned.</div></div>';
+
+    if (batch.lastError) {
+      page += '<div class="inline-note inline-note--danger">' + icon('alert') +
+        '<div><b>Last error</b><br>' + e(batch.lastError) + '</div></div>';
+    }
+
+    var itemHeading = isDeck ? 'Extracted cards' : 'Extracted questions';
+    var itemHtml = '';
+    if (items.length) {
+      itemHtml = items.map(function (item, index) {
+        return isDeck ? botCardItem(item, index) : botQuestionItem(item, index);
+      }).join('');
+    } else {
+      itemHtml = '<div class="inline-note">' + icon('info') + '<div>' + e(
+        batch.status === 'failed'
+          ? 'No items were extracted before the failure. Retry after fixing the error.'
+          : batch.status === 'processing'
+            ? 'Extraction is still running. Refresh in a moment.'
+            : 'No extracted items are stored for this batch.'
+      ) + '</div></div>';
+    }
+
+    var eventsHtml = events.length
+      ? '<ol class="bot-events">' + events.map(function (event) {
+          return botEventRow(event, false);
+        }).join('') + '</ol>'
+      : '<p class="bot-muted">No events were recorded for this batch.</p>';
+
+    var photosHtml = photos.length
+      ? '<div class="bot-photo-list">' + photos.map(function (photo, index) {
+          return '<span class="chip">Photo ' + (index + 1) +
+            (photo.width && photo.height ? ' · ' + photo.width + '×' + photo.height : '') +
+            (photo.mimeType ? ' · ' + e(photo.mimeType.replace('image/', '')) : '') +
+          '</span>';
+        }).join('') + '</div>'
+      : '<p class="bot-muted">' + e(
+        batch.status === 'done' || batch.status === 'undone' || batch.status === 'cancelled'
+          ? 'Photos are deleted after a save, undo or cancel. Only the extracted text is kept.'
+          : 'No photo rows remain for this batch.'
+      ) + '</p>';
+
+    var meta = '<div class="bot-meta-list">' +
+      '<div><span>Batch</span><strong class="mono">' + e(batch.id) + '</strong></div>' +
+      '<div><span>Telegram chat</span><strong class="mono">' + e(String(batch.chatId || '—')) + '</strong></div>' +
+      '<div><span>Telegram user</span><strong class="mono">' + e(String(batch.userId || '—')) + '</strong></div>' +
+      '<div><span>Created</span><strong>' + e(botTime(batch.createdMs)) + '</strong></div>' +
+      '<div><span>Updated</span><strong>' + e(botTime(batch.updatedMs)) + '</strong></div>' +
+      '<div><span>Processed</span><strong>' + e(String(batch.processedCount || 0) + ' / ' + String(batch.photoCount || 0)) + '</strong></div>' +
+      '<div><span>Attempts</span><strong>' + e(String(batch.attempts || 0)) + '</strong></div>' +
+      (batch.resultKind
+        ? '<div><span>Result</span><strong>' + e(batch.resultKind) + ' · <span class="mono">' + e(batch.resultId) + '</span></strong></div>'
+        : '') +
+    '</div>';
+
+    if (batch.status === 'done' && batch.resultKind && batch.resultId) {
+      meta += '<div class="bot-meta-actions">' +
+        (batch.resultKind === 'set'
+          ? '<a class="btn btn-ghost btn-sm" href="#/set/' + encodeURIComponent(batch.resultId) + '">' +
+              icon('book') + ' Open saved set</a>'
+          : '<a class="btn btn-ghost btn-sm" href="#/decks">' + icon('layers') + ' Open deck library</a>') +
+      '</div>';
+    }
+
+    page += '<div class="bot-detail-grid">' +
+      '<div class="bot-detail-main">' +
+        '<section class="card bot-panel">' +
+          '<div class="bot-section-head">' +
+            '<div><h2>' + e(itemHeading) + '</h2><p>What the AI read from the forwarded photos.</p></div>' +
+            '<span class="chip">' + e(A.plural(itemCount, isDeck ? 'card' : 'question')) + '</span>' +
+          '</div>' +
+          (batch.previewTruncated
+            ? '<div class="inline-note">' + icon('info') + '<div>Showing the first 200 items. The full import is in the saved ' +
+                (isDeck ? 'deck library' : 'set') + '.</div></div>'
+            : '') +
+          '<div class="bot-question-list">' + itemHtml + '</div>' +
+        '</section>' +
+        '<section class="card bot-panel">' +
+          '<div class="bot-section-head">' +
+            '<div><h2>Event log</h2><p>Newest event last. Up to 100 events are kept per view.</p></div>' +
+            '<span class="chip">' + e(A.plural(events.length, 'event')) + '</span>' +
+          '</div>' +
+          eventsHtml +
+        '</section>' +
+        '<section class="card bot-panel">' +
+          '<div class="bot-section-head">' +
+            '<div><h2>Photos</h2><p>Only Telegram message IDs, dimensions and types are stored here.</p></div>' +
+            '<span class="chip">' + e(A.plural(photos.length, 'photo')) + '</span>' +
+          '</div>' +
+          photosHtml +
+        '</section>' +
+      '</div>' +
+      '<aside class="bot-side">' +
+        '<section class="card bot-panel">' +
+          '<div class="bot-section-head"><div><h2>Batch details</h2><p>Operational metadata.</p></div></div>' +
+          meta +
+        '</section>' +
+      '</aside>' +
+    '</div>';
+
+    return page;
+  };
+
+  /* ────────────────────────────────────────────────────────
+     Not found ─────────────────────────────────────────────── */
 
   /* ── Not found ───────────────────────────────────────── */
   views.notFound = function (message) {

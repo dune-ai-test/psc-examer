@@ -57,6 +57,11 @@
     if (parts.length === 1 && parts[0] === 'profile') return { name: 'profile', params: params, query: query };
     if (parts.length === 1 && parts[0] === 'settings') return { name: 'settings', params: params, query: query };
     if (parts.length === 1 && parts[0] === 'admin') return { name: 'admin', params: params, query: query };
+    if (parts.length === 1 && parts[0] === 'bot') return { name: 'bot', params: params, query: query };
+    if (parts[0] === 'bot' && parts[1]) {
+      params.id = parts[1];
+      return { name: 'botBatch', params: params, query: query };
+    }
     if (parts.length === 1 && (parts[0] === 'login' || parts[0] === 'setup')) {
       return { name: parts[0], params: params, query: query };
     }
@@ -210,6 +215,29 @@
               title: 'Admin console — Padanam'
             }
           : adminOnlyView();
+      case 'bot':
+        return isAdmin()
+          ? {
+              name: 'bot',
+              nav: 'bot',
+              html: views.bot(),
+              title: 'Telegram monitor — Padanam'
+            }
+          : adminOnlyView();
+      case 'botBatch': {
+        var botDetail = A.bot ? A.bot.detail(route.params.id) : null;
+        var botTitle = botDetail && botDetail.data && botDetail.data.batch
+          ? botDetail.data.batch.title
+          : 'Telegram batch';
+        return isAdmin()
+          ? {
+              name: 'botBatch',
+              nav: 'bot',
+              html: views.botBatch(route.params.id),
+              title: botTitle + ' — Padanam'
+            }
+          : adminOnlyView();
+      }
       case 'login':
         return {
           name: 'home',
@@ -288,6 +316,29 @@
     });
   }
 
+  function ensureBotData(route) {
+    if (!A.bot || !A.auth || !A.auth.isAccount() || !isAdmin()) return;
+    if (route.name === 'bot') {
+      var info = A.bot.info();
+      if (info.checked || info.loading) return;
+      var done = function () {
+        if (current && current.name === 'bot') render({ preserveScroll: true });
+      };
+      A.bot.load().then(done).catch(done);
+      return;
+    }
+    if (route.name === 'botBatch') {
+      var detail = A.bot.detail(route.params.id);
+      if (detail.checked || detail.loading) return;
+      var rendered = function () {
+        if (current && current.name === 'botBatch' && current.params.id === route.params.id) {
+          render({ preserveScroll: true });
+        }
+      };
+      A.bot.loadDetail(route.params.id).then(rendered).catch(rendered);
+    }
+  }
+
   function render(opts) {
     opts = opts || {};
     if (!viewEl) viewEl = document.getElementById('view');
@@ -302,6 +353,7 @@
       view = { name: gate.name, nav: '', html: gate.html, title: gate.title };
     } else {
       if (route.name === 'admin' && isAdmin()) ensureAdminData();
+      if ((route.name === 'bot' || route.name === 'botBatch') && isAdmin()) ensureBotData(route);
       try {
         view = routeView(route);
       } catch (err) {
@@ -1283,6 +1335,167 @@
       danger: false
     }).then(function (ok) {
       if (ok) A.auth.logout();
+    });
+  };
+
+  function botBatchId(btn) {
+    var id = btn ? btn.getAttribute('data-id') : '';
+    if (id) return id;
+    return current && current.name === 'botBatch' ? current.params.id : '';
+  }
+
+  function botBusy(btn, label) {
+    if (!btn) return function () {};
+    var original = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner spinner--sm"></span> ' + A.esc(label || 'Working');
+    return function () {
+      if (btn.isConnected) {
+        btn.disabled = false;
+        btn.innerHTML = original;
+      }
+    };
+  }
+
+  function botReload() {
+    if (!A.bot) return Promise.reject(new Error('The Telegram monitor is not loaded.'));
+    var detailId = current && current.name === 'botBatch' ? current.params.id : '';
+    return A.bot.refresh(detailId).then(function () {
+      if (current && (current.name === 'bot' || current.name === 'botBatch')) {
+        render({ preserveScroll: true });
+      }
+    });
+  }
+
+  function applyBotFilters(form) {
+    if (!requireAdmin() || !A.bot) return;
+    A.bot.setFilters({
+      status: field(form, 'status') || 'all',
+      mode: field(form, 'mode') || 'all',
+      days: field(form, 'days') || '30',
+      q: trim(field(form, 'q'))
+    });
+    return botReload();
+  }
+
+  actions['bot-refresh'] = function (btn) {
+    if (!requireAdmin() || !A.bot) return;
+    var restore = botBusy(btn, 'Refreshing');
+    return botReload().catch(function (err) {
+      A.toast({
+        title: 'Could not refresh the monitor',
+        message: err && err.message ? err.message : 'Try again in a moment.',
+        kind: 'error'
+      });
+    }).then(restore);
+  };
+
+  actions['bot-filter'] = function (btn) {
+    if (!requireAdmin() || !A.bot) return;
+    var key = btn.getAttribute('data-filter');
+    var value = btn.getAttribute('data-value');
+    if (!key) return;
+    var patch = {};
+    patch[key] = value;
+    var days = btn.getAttribute('data-days');
+    if (days !== null) patch.days = days;
+    A.bot.setFilters(patch);
+    return botReload();
+  };
+
+  actions['bot-clear'] = function () {
+    if (!requireAdmin() || !A.bot) return;
+    A.bot.resetFilters();
+    return botReload();
+  };
+
+  actions['bot-page'] = function (btn) {
+    if (!requireAdmin() || !A.bot) return;
+    A.bot.setPage(btn.getAttribute('data-page'));
+    return botReload().then(function () {
+      window.scrollTo(0, 0);
+    });
+  };
+
+  actions['bot-retry'] = function (btn) {
+    if (!requireAdmin() || !A.bot) return;
+    var id = botBatchId(btn);
+    var restore = botBusy(btn, 'Starting retry');
+    return A.bot.retry(id).then(function () {
+      return botReload().catch(function () { return null; });
+    }).then(function () {
+      A.toast({
+        title: 'Retry started',
+        message: 'The bot is reading the same photos again.',
+        kind: 'info'
+      });
+    }).catch(function (err) {
+      A.toast({
+        title: 'Could not retry this batch',
+        message: err && err.message ? err.message : 'Open the batch and check its last error.',
+        kind: 'error'
+      });
+    }).then(restore);
+  };
+
+  actions['bot-undo'] = function (btn) {
+    if (!requireAdmin() || !A.bot) return;
+    var id = botBatchId(btn);
+    return A.confirm({
+      title: 'Undo this import?',
+      message: 'This removes the saved question set or deck cards from Padanam. Copies already assigned to learners are removed too. This cannot be undone.',
+      confirmText: 'Undo import',
+      danger: true
+    }).then(function (confirmed) {
+      if (!confirmed) return;
+      var restore = botBusy(btn, 'Removing import');
+      return A.bot.undo(id).then(function (data) {
+        return botReload().catch(function () { return null; }).then(function () {
+          var result = data && data.undo ? data.undo : {};
+          A.toast({
+            title: 'Import removed',
+            message: result.kind === 'deck'
+              ? 'The deck cards from this batch were deleted.'
+              : 'The question set from this batch was deleted.',
+            kind: 'info'
+          });
+        });
+      }).catch(function (err) {
+        A.toast({
+          title: 'Could not undo this import',
+          message: err && err.message ? err.message : 'The saved import is still in Padanam.',
+          kind: 'error'
+        });
+      }).then(restore);
+    });
+  };
+
+  actions['bot-cancel'] = function (btn) {
+    if (!requireAdmin() || !A.bot) return;
+    var id = botBatchId(btn);
+    return A.confirm({
+      title: 'Cancel this batch?',
+      message: 'The stored photo rows are deleted and the batch is marked cancelled. Use this for a batch that is stuck or no longer needed.',
+      confirmText: 'Cancel batch',
+      danger: true
+    }).then(function (confirmed) {
+      if (!confirmed) return;
+      var restore = botBusy(btn, 'Cancelling');
+      return A.bot.cancel(id).then(function () {
+        return botReload().catch(function () { return null; }).then(function () {
+          A.toast({
+            title: 'Batch cancelled',
+            message: 'The photos for this batch were removed.',
+            kind: 'info'
+          });
+        });
+      }).catch(function (err) {
+        A.toast({
+          title: 'Could not cancel this batch',
+          message: err && err.message ? err.message : 'Try again in a moment.',
+          kind: 'error'
+        });
+      }).then(restore);
     });
   };
 
@@ -2416,6 +2629,7 @@
     else if (kind === 'create-user') handler = createUserForm;
     else if (kind === 'reset-password') handler = resetPasswordForm;
     else if (kind === 'assign-sets') handler = assignSetsForm;
+    else if (kind === 'bot-filters') handler = applyBotFilters;
     else if (kind === 'start-exam') handler = startExam;
     if (!handler) return;
 

@@ -145,6 +145,17 @@ confirms the webhook before doing slow AI work. Each photo is capped at 1600 px.
 See `telegram/README.md` for the queue Worker setup, commands, limits and
 troubleshooting.
 
+The admin-only **Telegram monitor** at `#/bot` shows what the bot is doing
+without opening Telegram: batch totals, in-flight and failed batches, grouped
+errors, the recent event feed, extracted questions or cards, photo metadata and
+a per-batch event timeline. Open it from the rail or from **Admin console**.
+The page reads the same Neon tables through `api/telegram-monitor`, which uses
+the normal signed admin session and requires the hosted administrator account.
+It never returns the bot token, webhook secret or Telegram photo file IDs.
+Failed batches can be retried, saved imports can be undone and stuck batches
+can be cancelled from the monitor; those actions reuse the bot's own state
+checks and helpers.
+
 ### Gemini through Pages
 
 These variables are the fallback. The administrator can save a provider, model
@@ -366,12 +377,14 @@ css/tokens.css           design tokens, fonts and base components
 css/app.css              shell, dashboard, library and set detail
 css/views.css            scan, exam setup, runner and results
 css/account.css          progress, profile, settings, auth and admin console
+css/bot.css              Telegram monitor overview, batch list and detail
 js/data.js               demo sets, subjects and sample extraction
 js/core.js               state, scoped persistence, scoring and overlays
 js/gemini.js             image compression and AI provider clients
 js/sync.js               Neon sync client, merge, tombstones and auto-sync
 js/auth.js               account probe, login/logout and session storage
 js/admin.js              admin API client for accounts, passwords and assignment
+js/bot.js                admin Telegram monitor client, filters and actions
 js/deck.js               deck cards, rounds, swipe progress and scanned deck cache
 js/views.js              all page markup, including login and admin
 js/app.js                router, auth gates, actions, forms and startup
@@ -386,6 +399,7 @@ _routes.json             limits Pages Functions to /api/* requests
 ../functions/api/models.js Pages Function; lists models for the configured provider
 ../functions/api/ai-settings.js Pages Function; admin read/save/reset of AI settings
 ../functions/api/telegram.js Pages Function; thin Telegram webhook route
+../functions/api/telegram-monitor.js admin monitor API; batches, events, retry, undo and cancel
 ../telegram/             Telegram bot modules, webhook helper and documentation
 ```
 

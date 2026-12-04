@@ -6,8 +6,10 @@ or **Deck cards**, and the extracted content is written to the normal Padanam
 databases. Nothing is imported until the bot has read the photos and saved the
 result.
 
-This folder contains all Telegram-specific code. The only file outside it is the
-thin Pages Function at `functions/api/telegram.js`.
+This folder contains the bot itself. The thin Pages Function at
+`functions/api/telegram.js` exposes the webhook, and
+`functions/api/telegram-monitor.js` provides the admin monitor API. Both import
+the modules in this folder.
 
 ## Architecture
 
@@ -234,6 +236,8 @@ Pages project.
 4. Choose **Question set** or **Deck cards**.
 5. Review the saved message. Question sets open in the admin library; deck cards
    open in the deck library.
+6. Open `#/bot` on the deployed site while signed in as the administrator to see
+   the same batches, extracted items, events and errors in the web monitor.
 
 New question sets stay in the admin library until you assign them to learners in
 **Admin console → Accounts**. Deck imports go to the shared scanned-deck pool and
@@ -287,6 +291,37 @@ and also works after the status message is replaced.
   learners) and writes tombstones so offline clients cannot resurrect it.
   Deck undo deletes the batch's cards and the matching
   `scan:<deckId>:<cardId>` progress rows.
+
+## Admin monitor
+
+The administrator can watch the bot from Padanam instead of opening Telegram.
+`#/bot` lists every batch with status, mode, photo and item counts, last error,
+filters (status, mode, time window, batch ID or caption) and pagination. It also
+shows total/in-flight/saved/failed counts, grouped errors from the last 30 days,
+the recent event feed, failed batches that still have retryable photos, and the
+safe bot configuration state (credentials, task runtime, deck database, photo
+limit). `#/bot/b_<id>` shows one batch: extracted questions or cards, photo
+metadata, the event timeline, the saved result ID and safe actions.
+
+The page calls `api/telegram-monitor`, which is admin-only and uses the normal
+signed session plus the same-origin check. It reads the existing Neon tables and
+reuses the bot helpers for actions:
+
+| Action | What it does |
+| --- | --- |
+| `overview` | totals, status/mode counts, 24-hour activity, grouped errors, recent events, failed batches and config state |
+| `batches` | filtered, paginated batch summaries |
+| `batch` | one batch with up to 200 extracted items, photo metadata and up to 100 events |
+| `events` | filtered, paginated event log |
+| `retry` | resets a failed batch and dispatches its saved photos again |
+| `undo` | removes the saved set or deck cards (same rules as `/undo`) |
+| `cancel` | cancels a collecting, reading or failed batch and deletes its photo rows |
+
+The monitor never returns the bot token, webhook secret, Telegram photo file IDs
+or the full raw AI payload. Photo file IDs stay in the bot tables only. Actions
+are limited by the same status checks as the Telegram commands: only `failed`
+batches can be retried, only `done` imports can be undone, and only
+`collecting`, `awaiting_mode`, `processing` or `failed` batches can be cancelled.
 
 ## Failure handling
 
@@ -370,4 +405,8 @@ telegram/worker.js       queue consumer entry point
 telegram/wrangler.toml   queue consumer Worker configuration
 telegram/set-webhook.mjs webhook registration helper
 functions/api/telegram.js thin Pages Function route
+functions/api/telegram-monitor.js admin-only monitor API for batches, events, retry, undo and cancel
+web/js/bot.js admin monitor client state
+web/js/views.js views.bot() and views.botBatch() monitor views
+web/css/bot.css monitor layout and responsive styles
 ```
